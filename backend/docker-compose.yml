@@ -1,0 +1,21 @@
+# Alternativa ao PostgreSQL instalado na máquina: `docker compose up -d db`.
+# Usa as mesmas credenciais do `.env.example`.
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: caresync
+      POSTGRES_PASSWORD: caresync
+      POSTGRES_DB: caresync
+    ports:
+      - "5432:5432"
+    volumes:
+      - caresync_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U caresync -d caresync"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  caresync_pgdata:
