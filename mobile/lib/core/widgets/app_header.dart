@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
+import '../router/route_paths.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_shadows.dart';
 import '../theme/app_spacing.dart';
@@ -14,6 +16,9 @@ import 'lucide_icon.dart';
 ///   8px quando há notificações — decorativo, sem ação no protótipo;
 /// - avatar de 48px com borda `primary` de 2px e as iniciais em branco
 ///   sobre `accent`; tocar no avatar abre o Perfil.
+///
+/// Além do protótipo (que não tinha como chegar a Configurações): a
+/// engrenagem antes do sino, no mesmo estilo dele, abre Configurações.
 ///
 /// O header também cobre a área da status bar, para que ela fique sobre o
 /// mesmo fundo branco.
@@ -59,6 +64,12 @@ class AppHeader extends StatelessWidget {
                   ),
                 ),
               ),
+              _HeaderIconButton(
+                icon: 'settings',
+                semanticLabel: 'Configurações',
+                onTap: () => context.push(RoutePaths.configuracoes),
+              ),
+              const SizedBox(width: 4),
               _NotificationBell(hasNotifications: notificationCount > 0),
               const SizedBox(width: 12),
               _HeaderAvatar(
@@ -81,6 +92,60 @@ String initialsOf(String name) {
   if (words.isEmpty || words.first.isEmpty) return '';
   if (words.length == 1) return words.first[0].toUpperCase();
   return (words.first[0] + words.last[0]).toUpperCase();
+}
+
+/// Botão de ícone do header (40x40, ícone de 20px em `foreground`), com o
+/// mesmo feedback do sino (`hover:bg-secondary`).
+class _HeaderIconButton extends StatefulWidget {
+  const _HeaderIconButton({
+    required this.icon,
+    required this.semanticLabel,
+    required this.onTap,
+  });
+
+  final String icon;
+  final String semanticLabel;
+  final VoidCallback onTap;
+
+  @override
+  State<_HeaderIconButton> createState() => _HeaderIconButtonState();
+}
+
+class _HeaderIconButtonState extends State<_HeaderIconButton> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed != value) setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.careSyncColors;
+    return Semantics(
+      button: true,
+      label: widget.semanticLabel,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTapDown: (_) => _setPressed(true),
+        onTapUp: (_) => _setPressed(false),
+        onTapCancel: () => _setPressed(false),
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          width: 40,
+          height: 40,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: _pressed
+                ? colors.secondary
+                : colors.secondary.withValues(alpha: 0),
+            shape: BoxShape.circle,
+          ),
+          child: LucideIcon(widget.icon, size: 20, color: colors.foreground),
+        ),
+      ),
+    );
+  }
 }
 
 class _NotificationBell extends StatefulWidget {
