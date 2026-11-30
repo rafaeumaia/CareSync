@@ -17,12 +17,16 @@ class AppTitledCard extends StatelessWidget {
     this.iconColor,
     required this.title,
     required this.child,
+    this.titleSize = 16,
   });
 
   final String? icon;
   final Color? iconColor;
   final String title;
   final Widget child;
+
+  /// Tamanho do título (`leading-none`); 18px com `text-lg`.
+  final double titleSize;
 
   @override
   Widget build(BuildContext context) {
@@ -43,8 +47,8 @@ class AppTitledCard extends StatelessWidget {
                 child: Text(
                   title,
                   style: AppTypography.inter(
-                    size: 16,
-                    lineHeight: 16,
+                    size: titleSize,
+                    lineHeight: titleSize,
                     color: colors.cardForeground,
                   ),
                 ),

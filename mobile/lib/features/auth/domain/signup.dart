@@ -1,6 +1,6 @@
-/// Tipo de perfil escolhido no cadastro (PROJECT_SPEC.md, seção 12 —
-/// `User.tipo`), na ordem do protótipo (`SignupScreen.tsx`).
-enum TipoUsuario { profissional, familiar, responsavel }
+import '../../../core/session/current_user.dart';
+
+export '../../../core/session/current_user.dart' show TipoUsuario;
 
 /// Dados enviados no cadastro. A senha só existe em memória durante o envio;
 /// nada é armazenado no aparelho.

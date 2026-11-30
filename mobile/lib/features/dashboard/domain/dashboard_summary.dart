@@ -33,7 +33,9 @@ class DashboardSummary {
   /// Nome do usuário logado, usado na saudação e nas iniciais do avatar.
   final String userName;
   final int notificationCount;
-  final int daysUntilNextAppointment;
+
+  /// Dias até a próxima consulta; nulo sem consulta marcada.
+  final int? daysUntilNextAppointment;
   final int medicationsToday;
   final List<DashboardTask> tasks;
 }

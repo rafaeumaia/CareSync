@@ -2,7 +2,10 @@ import '../../alimentacao/data/alimentacao_repository.dart';
 import '../../consultas/data/consulta_repository.dart';
 import '../../consultas/domain/consulta.dart';
 import '../../indicadores/data/indicadores_repository.dart';
+import '../../../core/utils/date_formatters.dart';
 import '../../medicacoes/data/medicacao_repository.dart';
+import '../../pacientes/data/paciente_repository.dart';
+import '../../pacientes/domain/paciente.dart';
 import '../domain/health_report.dart';
 
 /// Reúne os dados de um relatório.
@@ -23,8 +26,9 @@ abstract interface class HealthReportDataSource {
 /// - alimentação e hidratação: o app só guarda o dia atual, então entram
 ///   apenas se hoje estiver no período.
 ///
-/// A identificação do paciente ainda não existe no app (Perfil), então não
-/// é preenchida.
+/// Todos os repositórios recebidos são da mesma pessoa cuidada; a
+/// identificação dela vem de [paciente] ([pacienteId], a mesma fonte do
+/// Perfil), só com os campos preenchidos.
 class AppHealthReportDataSource implements HealthReportDataSource {
   AppHealthReportDataSource({
     required this.indicadores,
@@ -32,6 +36,8 @@ class AppHealthReportDataSource implements HealthReportDataSource {
     required this.medicacoes,
     required this.alimentacao,
     required this.clock,
+    this.paciente,
+    this.pacienteId,
     this.generatedBy,
   });
 
@@ -40,6 +46,8 @@ class AppHealthReportDataSource implements HealthReportDataSource {
   final MedicacaoRepository medicacoes;
   final AlimentacaoRepository alimentacao;
   final DateTime Function() clock;
+  final PacienteRepository? paciente;
+  final String? pacienteId;
   final String? generatedBy;
 
   @override
@@ -78,6 +86,7 @@ class AppHealthReportDataSource implements HealthReportDataSource {
       period: period,
       generatedAt: now,
       generatedBy: generatedBy,
+      patient: await _patient(today),
       indicadores: wants(SecaoRelatorio.indicadores)
           ? ([
               for (final r in await indicadores.fetchRecords())
@@ -105,4 +114,46 @@ class AppHealthReportDataSource implements HealthReportDataSource {
           : null,
     );
   }
+}
+
+extension on AppHealthReportDataSource {
+  Future<ReportPatient?> _patient(DateTime today) async {
+    final repository = paciente;
+    final id = pacienteId;
+    if (repository == null || id == null) return null;
+    final found = await repository.fetch(id);
+    return found == null ? null : reportPatientFrom(found, today);
+  }
+}
+
+/// Identificação do paciente para o PDF, só com o que foi informado: sem
+/// nome, o bloco é omitido; campos vazios (endereço, observações...) não
+/// aparecem.
+ReportPatient? reportPatientFrom(Paciente paciente, DateTime today) {
+  final name = paciente.name.trim();
+  if (name.isEmpty) return null;
+  final birthDate = paciente.birthDate;
+  final age = paciente.ageOn(today);
+  final conditions = [
+    for (final c in paciente.conditions)
+      if (c.trim().isNotEmpty) c.trim(),
+  ];
+  final contacts = [
+    for (final c in paciente.emergencyContacts)
+      if (c.name.trim().isNotEmpty || c.phone.trim().isNotEmpty)
+        [c.name.trim(), c.phone.trim()].where((s) => s.isNotEmpty).join(' — '),
+  ];
+  return ReportPatient(
+    name: name,
+    details: {
+      if (age != null) 'Idade': '$age anos',
+      if (birthDate != null) 'Data de nascimento': formatDdMmYyyy(birthDate),
+      if (paciente.address.trim().isNotEmpty)
+        'Endereço': paciente.address.trim(),
+      if (conditions.isNotEmpty) 'Condições de saúde': conditions.join(', '),
+      if (contacts.isNotEmpty) 'Contatos de emergência': contacts.join('\n'),
+      if (paciente.observations.trim().isNotEmpty)
+        'Observações médicas': paciente.observations.trim(),
+    },
+  );
 }

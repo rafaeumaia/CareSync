@@ -1,3 +1,4 @@
+import '../../pacientes/data/paciente_repository.dart';
 import '../domain/consulta.dart';
 
 /// Contrato de acesso às consultas.
@@ -15,7 +16,27 @@ abstract interface class ConsultaRepository {
 /// (`ConsultasScreen.tsx`). Os dados duram enquanto o app estiver aberto.
 class InMemoryConsultaRepository implements ConsultaRepository {
   InMemoryConsultaRepository({List<Consulta>? initial})
-      : _items = [...(initial ?? seed)];
+    : _items = [...(initial ?? seed)];
+
+  /// Consultas iniciais de cada pessoa cuidada fictícia: as do protótipo
+  /// para a Maria, uma para o José e nenhuma para pessoas novas.
+  static List<Consulta> seedFor(String pacienteId) => switch (pacienteId) {
+    PacientesMock.mariaId => seed,
+    PacientesMock.joseId => seedJose,
+    _ => const [],
+  };
+
+  static final seedJose = [
+    Consulta(
+      id: 101,
+      doctor: 'Dr. Paulo Mendes',
+      specialty: 'Ortopedia',
+      date: DateTime(2026, 12, 15),
+      time: '09:00',
+      location: 'Clínica Movimento - Sala 12',
+      notes: 'Levar raio-x do joelho',
+    ),
+  ];
 
   static final seed = [
     Consulta(

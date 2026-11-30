@@ -1,12 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../pacientes/state/pacientes_providers.dart';
 import '../data/dashboard_repository.dart';
 import '../domain/dashboard_summary.dart';
 
-/// Repositório do Dashboard. Trocar pela implementação HTTP quando a API
-/// Django existir.
+/// Resumo do Início da pessoa cuidada ativa. Trocar pela implementação HTTP
+/// quando a API Django existir.
 final dashboardRepositoryProvider = Provider<DashboardRepository>(
-  (ref) => const MockDashboardRepository(),
+  (ref) =>
+      MockDashboardRepository(pacienteId: ref.watch(pacienteAtivoIdProvider)),
 );
 
 final dashboardSummaryProvider = FutureProvider<DashboardSummary>(

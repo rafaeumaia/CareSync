@@ -18,13 +18,15 @@ import 'bottom_nav_shell.dart';
 ///
 /// A faixa da barra de status é pintada com [statusBarColor] (a cor do
 /// header), para que os ícones claros do sistema continuem legíveis quando
-/// o conteúdo rola por baixo dela.
+/// o conteúdo rola por baixo dela ([statusBarGradient], se informado, no
+/// lugar da cor, para headers com gradiente).
 class SubScreenLayout extends StatelessWidget {
   const SubScreenLayout({
     super.key,
     required this.header,
     required this.body,
     required this.statusBarColor,
+    this.statusBarGradient,
     this.fab,
   });
 
@@ -40,6 +42,7 @@ class SubScreenLayout extends StatelessWidget {
   /// Conteúdo abaixo do header, sem padding próprio de tela.
   final Widget body;
   final Color statusBarColor;
+  final Gradient? statusBarGradient;
   final Widget? fab;
 
   @override
@@ -85,7 +88,12 @@ class SubScreenLayout extends StatelessWidget {
               left: 0,
               right: 0,
               height: topInset,
-              child: ColoredBox(color: statusBarColor),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: statusBarColor,
+                  gradient: statusBarGradient,
+                ),
+              ),
             ),
             if (fab != null)
               Positioned(

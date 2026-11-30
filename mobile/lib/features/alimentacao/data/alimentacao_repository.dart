@@ -1,3 +1,4 @@
+import '../../pacientes/data/paciente_repository.dart';
 import '../domain/hidratacao.dart';
 import '../domain/planejamento_semanal.dart';
 import '../domain/refeicao.dart';
@@ -27,6 +28,65 @@ class InMemoryAlimentacaoRepository implements AlimentacaoRepository {
   }) : _refeicoes = [...(refeicoes ?? seedRefeicoes)],
        _hidratacao = hidratacao ?? seedHidratacao,
        _planejamento = [...(planejamento ?? seedPlanejamento)];
+
+  /// Dados iniciais de cada pessoa cuidada fictícia: os do protótipo para a
+  /// Maria, outros para o José e nenhum registro para pessoas novas (só a
+  /// meta de água padrão do app).
+  factory InMemoryAlimentacaoRepository.forPaciente(
+    String pacienteId,
+  ) => switch (pacienteId) {
+    PacientesMock.mariaId => InMemoryAlimentacaoRepository(),
+    PacientesMock.joseId => InMemoryAlimentacaoRepository(
+      refeicoes: seedRefeicoesJose,
+      hidratacao: const Hidratacao(intakeMl: 600, goalMl: 2000),
+      planejamento: seedPlanejamentoJose,
+    ),
+    _ => InMemoryAlimentacaoRepository(
+      refeicoes: const [],
+      hidratacao: const Hidratacao(intakeMl: 0, goalMl: 2000),
+      planejamento: [
+        for (final d in const ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'])
+          DiaPlanejamento(label: d, status: StatusDiaPlanejamento.incompleto),
+      ],
+    ),
+  };
+
+  static const seedRefeicoesJose = [
+    Refeicao(
+      id: 'breakfast',
+      name: 'Café da manhã',
+      time: '08:00',
+      tipo: TipoRefeicao.cafeDaManha,
+      description: 'Mingau de aveia + banana',
+      completed: true,
+    ),
+    Refeicao(
+      id: 'lunch',
+      name: 'Almoço',
+      time: '12:30',
+      tipo: TipoRefeicao.almoco,
+      description: 'Peixe + purê + legumes',
+      completed: false,
+    ),
+    Refeicao(
+      id: 'dinner',
+      name: 'Jantar',
+      time: '19:30',
+      tipo: TipoRefeicao.jantar,
+      description: 'Sopa de legumes',
+      completed: false,
+    ),
+  ];
+
+  static const seedPlanejamentoJose = [
+    DiaPlanejamento(label: 'Seg', status: StatusDiaPlanejamento.completo),
+    DiaPlanejamento(label: 'Ter', status: StatusDiaPlanejamento.parcial),
+    DiaPlanejamento(label: 'Qua', status: StatusDiaPlanejamento.parcial),
+    DiaPlanejamento(label: 'Qui', status: StatusDiaPlanejamento.incompleto),
+    DiaPlanejamento(label: 'Sex', status: StatusDiaPlanejamento.incompleto),
+    DiaPlanejamento(label: 'Sáb', status: StatusDiaPlanejamento.incompleto),
+    DiaPlanejamento(label: 'Dom', status: StatusDiaPlanejamento.incompleto),
+  ];
 
   static const seedRefeicoes = [
     Refeicao(

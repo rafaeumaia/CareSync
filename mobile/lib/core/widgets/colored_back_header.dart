@@ -11,6 +11,10 @@ import 'lucide_icon.dart';
 /// inferiores `rounded-b-3xl` (24px) e a sombra padrão; seta de voltar de
 /// 24px a 16px (`gap-4`) do título de 24px/600 (`text-2xl font-semibold`)
 /// e, 16px abaixo (`mb-4`), o [subtitle] de 14px em branco a 90%.
+///
+/// [gradient] substitui a cor sólida (ex.: `bg-gradient-to-r` do Perfil);
+/// [bottom] é um conteúdo 24px abaixo do título (`mb-6`) e [bottomPadding]
+/// troca o `pb-6` (ex.: `pb-12`).
 class ColoredBackHeader extends StatelessWidget {
   const ColoredBackHeader({
     super.key,
@@ -18,20 +22,27 @@ class ColoredBackHeader extends StatelessWidget {
     required this.title,
     required this.onBack,
     this.subtitle,
+    this.gradient,
+    this.bottom,
+    this.bottomPadding = 24,
   });
 
   final Color color;
   final String title;
   final String? subtitle;
   final VoidCallback onBack;
+  final Gradient? gradient;
+  final Widget? bottom;
+  final double bottomPadding;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+      padding: EdgeInsets.fromLTRB(24, 32, 24, bottomPadding),
       decoration: BoxDecoration(
         color: color,
+        gradient: gradient,
         borderRadius: const BorderRadius.vertical(
           bottom: Radius.circular(AppRadius.headerBottom),
         ),
@@ -81,6 +92,7 @@ class ColoredBackHeader extends StatelessWidget {
               ),
             ),
           ],
+          if (bottom != null) ...[const SizedBox(height: 24), bottom!],
         ],
       ),
     );

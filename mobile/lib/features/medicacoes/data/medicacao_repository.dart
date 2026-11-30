@@ -1,3 +1,4 @@
+import '../../pacientes/data/paciente_repository.dart';
 import '../domain/medicacao.dart';
 
 /// Contrato de acesso às medicações.
@@ -23,6 +24,36 @@ class InMemoryMedicacaoRepository implements MedicacaoRepository {
 
   /// Data de referência do protótipo ("Segunda-feira, 27 de Outubro").
   static final _seedDate = DateTime(2025, 10, 27);
+
+  /// Medicações iniciais de cada pessoa cuidada fictícia: as do protótipo
+  /// para a Maria, duas para o José e nenhuma para pessoas novas. Os ids
+  /// não se repetem entre pessoas (são também os ids dos lembretes).
+  static List<Medicacao> seedFor(String pacienteId) => switch (pacienteId) {
+    PacientesMock.mariaId => seed,
+    PacientesMock.joseId => seedJose,
+    _ => const [],
+  };
+
+  static final seedJose = [
+    Medicacao(
+      id: 101,
+      name: 'Cálcio + Vitamina D',
+      dosage: '600mg',
+      frequency: 'Diariamente',
+      time: '12:00',
+      taken: false,
+      createdAt: _seedDate,
+    ),
+    Medicacao(
+      id: 102,
+      name: 'Paracetamol',
+      dosage: '750mg',
+      frequency: 'Quando necessário',
+      time: '08:00',
+      taken: false,
+      createdAt: _seedDate,
+    ),
+  ];
 
   static final seed = [
     Medicacao(

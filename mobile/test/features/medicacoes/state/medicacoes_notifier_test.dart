@@ -30,10 +30,13 @@ void main() {
   Future<List<Medicacao>> load() => container.read(medicacoesProvider.future);
   List<Medicacao> items() => container.read(medicacoesProvider).value!;
 
-  test('Ao carregar, sincroniza os lembretes das medicações', () async {
+  test('Ao carregar, sincroniza os lembretes de todas as pessoas', () async {
     await load();
-    await pumpEventQueue();
-    expect(gateway.scheduled.keys, unorderedEquals([1, 2, 3]));
+    // A sincronização percorre as pessoas da conta: várias etapas assíncronas.
+    await pumpEventQueue(times: 200);
+    // As 3 da pessoa ativa (Maria) e a do José (101); o Paracetamol do
+    // José (102) é "Quando necessário" e não tem lembrete.
+    expect(gateway.scheduled.keys, unorderedEquals([1, 2, 3, 101]));
   });
 
   test('Adicionar insere na lista e agenda o lembrete', () async {

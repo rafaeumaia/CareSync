@@ -104,6 +104,15 @@ class TasksOfTheDayCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 24),
+          if (tasks.isEmpty)
+            Text(
+              'Nenhuma tarefa para hoje.',
+              style: AppTypography.inter(
+                size: 14,
+                lineHeight: 20,
+                color: context.careSyncColors.mutedForeground,
+              ),
+            ),
           for (var i = 0; i < tasks.length; i++) ...[
             if (i > 0) const SizedBox(height: 12),
             TaskTile(task: tasks[i]),
@@ -131,8 +140,9 @@ class TaskTile extends StatelessWidget {
       DashboardTaskType.appointment => ('stethoscope', colors.primary),
       DashboardTaskType.health => ('heart_outline', colors.destructive),
     };
-    final titleColor =
-        task.done ? colors.mutedForeground : colors.cardForeground;
+    final titleColor = task.done
+        ? colors.mutedForeground
+        : colors.cardForeground;
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -156,8 +166,7 @@ class TaskTile extends StatelessWidget {
                     lineHeight: 24,
                     weight: FontWeight.w500,
                     color: titleColor,
-                    decoration:
-                        task.done ? TextDecoration.lineThrough : null,
+                    decoration: task.done ? TextDecoration.lineThrough : null,
                   ),
                 ),
                 Text(

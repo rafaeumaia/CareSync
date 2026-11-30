@@ -1,14 +1,24 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/data/paciente_scoped.dart';
+import '../../pacientes/state/pacientes_providers.dart';
 import '../data/alimentacao_repository.dart';
 import '../domain/hidratacao.dart';
 import '../domain/planejamento_semanal.dart';
 import '../domain/refeicao.dart';
 
-/// Repositório de alimentação. Trocar pela implementação HTTP quando a API
-/// Django existir.
+/// Alimentação de cada pessoa cuidada. Trocar pela implementação HTTP
+/// quando a API Django existir.
+final alimentacaoRepositoriesProvider =
+    Provider<PacienteScoped<AlimentacaoRepository>>(
+      (ref) => PacienteScoped(InMemoryAlimentacaoRepository.forPaciente),
+    );
+
+/// Alimentação da pessoa cuidada ativa.
 final alimentacaoRepositoryProvider = Provider<AlimentacaoRepository>(
-  (ref) => InMemoryAlimentacaoRepository(),
+  (ref) => ref
+      .watch(alimentacaoRepositoriesProvider)
+      .of(ref.watch(pacienteAtivoIdProvider)),
 );
 
 /// Refeições do dia, na ordem do protótipo.

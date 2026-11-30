@@ -1,19 +1,33 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/data/paciente_scoped.dart';
+import '../../pacientes/state/pacientes_providers.dart';
 import '../data/consulta_repository.dart';
 import '../domain/consulta.dart';
 
-/// Repositório de consultas. Trocar pela implementação HTTP quando a API
-/// Django existir.
+/// Consultas de cada pessoa cuidada. Trocar pela implementação HTTP quando
+/// a API Django existir.
+final consultaRepositoriesProvider =
+    Provider<PacienteScoped<ConsultaRepository>>(
+      (ref) => PacienteScoped(
+        (id) => InMemoryConsultaRepository(
+          initial: InMemoryConsultaRepository.seedFor(id),
+        ),
+      ),
+    );
+
+/// Consultas da pessoa cuidada ativa.
 final consultaRepositoryProvider = Provider<ConsultaRepository>(
-  (ref) => InMemoryConsultaRepository(),
+  (ref) => ref
+      .watch(consultaRepositoriesProvider)
+      .of(ref.watch(pacienteAtivoIdProvider)),
 );
 
 /// Lista de consultas, na ordem de cadastro (o protótipo não ordena).
 final consultasProvider =
     AsyncNotifierProvider<ConsultasNotifier, List<Consulta>>(
-  ConsultasNotifier.new,
-);
+      ConsultasNotifier.new,
+    );
 
 class ConsultasNotifier extends AsyncNotifier<List<Consulta>> {
   ConsultaRepository get _repository => ref.read(consultaRepositoryProvider);

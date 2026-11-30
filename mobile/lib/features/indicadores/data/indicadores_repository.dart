@@ -1,3 +1,4 @@
+import '../../pacientes/data/paciente_repository.dart';
 import '../domain/indicador.dart';
 
 /// Contrato de acesso às medições de indicadores de saúde.
@@ -26,6 +27,39 @@ class InMemoryIndicadoresRepository implements IndicadoresRepository {
   ///   o valor do card ("126/80", "109");
   /// - temperatura e peso: o protótipo só tem o valor atual ("36.5",
   ///   "72.5"), registrado hoje às 08:00.
+  /// Medições iniciais de cada pessoa cuidada fictícia: as do protótipo
+  /// para a Maria, pressão e peso (sem glicemia) para o José e nenhuma para
+  /// pessoas novas.
+  static List<IndicatorRecord> seedFor(String pacienteId, DateTime today) =>
+      switch (pacienteId) {
+        PacientesMock.mariaId => seed(today),
+        PacientesMock.joseId => seedJose(today),
+        _ => const [],
+      };
+
+  static List<IndicatorRecord> seedJose(DateTime today) {
+    DateTime day(int daysAgo) =>
+        DateTime(today.year, today.month, today.day - daysAgo, 9);
+    const pressure = [(118, 76), (122, 78), (119, 75), (121, 77)];
+    var id = 100;
+    return [
+      for (var i = 0; i < pressure.length; i++)
+        IndicatorRecord(
+          id: ++id,
+          type: IndicatorType.pressure,
+          recordedAt: day(pressure.length - 1 - i),
+          value: pressure[i].$1.toDouble(),
+          diastolic: pressure[i].$2.toDouble(),
+        ),
+      IndicatorRecord(
+        id: ++id,
+        type: IndicatorType.weight,
+        recordedAt: day(0),
+        value: 81,
+      ),
+    ];
+  }
+
   static List<IndicatorRecord> seed(DateTime today) {
     DateTime day(int daysAgo) =>
         DateTime(today.year, today.month, today.day - daysAgo, 8);

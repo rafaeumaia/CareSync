@@ -2,15 +2,29 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/data/paciente_scoped.dart';
 import '../../../core/notifications/local_notification_gateway.dart';
+import '../../pacientes/state/pacientes_providers.dart';
 import '../data/medicacao_reminder_scheduler.dart';
 import '../data/medicacao_repository.dart';
 import '../domain/medicacao.dart';
 
-/// Repositório de medicações. Trocar pela implementação HTTP quando a API
-/// Django existir.
+/// Medicações de cada pessoa cuidada. Trocar pela implementação HTTP
+/// quando a API Django existir.
+final medicacaoRepositoriesProvider =
+    Provider<PacienteScoped<MedicacaoRepository>>(
+      (ref) => PacienteScoped(
+        (id) => InMemoryMedicacaoRepository(
+          initial: InMemoryMedicacaoRepository.seedFor(id),
+        ),
+      ),
+    );
+
+/// Medicações da pessoa cuidada ativa.
 final medicacaoRepositoryProvider = Provider<MedicacaoRepository>(
-  (ref) => InMemoryMedicacaoRepository(),
+  (ref) => ref
+      .watch(medicacaoRepositoriesProvider)
+      .of(ref.watch(pacienteAtivoIdProvider)),
 );
 
 /// Lembretes locais das medicações.
@@ -37,9 +51,23 @@ class MedicacoesNotifier extends AsyncNotifier<List<Medicacao>> {
   @override
   Future<List<Medicacao>> build() async {
     final medicacoes = await ref.watch(medicacaoRepositoryProvider).fetchAll();
-    // Os lembretes do aparelho passam a refletir a lista carregada.
-    unawaited(ref.read(medicacaoReminderSchedulerProvider).sync(medicacoes));
+    unawaited(_syncReminders(medicacoes));
     return medicacoes;
+  }
+
+  /// Os lembretes do aparelho passam a refletir as medicações de todas as
+  /// pessoas cuidadas da conta (não só da ativa): trocar de pessoa nunca
+  /// cancela os lembretes da outra.
+  Future<void> _syncReminders(List<Medicacao> ativas) async {
+    final activeId = ref.read(pacienteAtivoIdProvider);
+    final store = ref.read(medicacaoRepositoriesProvider);
+    final scheduler = ref.read(medicacaoReminderSchedulerProvider);
+    final pacientesFuture = ref.read(pacientesProvider.future);
+    final outras = <Medicacao>[];
+    for (final p in await pacientesFuture) {
+      if (p.id != activeId) outras.addAll(await store.of(p.id).fetchAll());
+    }
+    await scheduler.sync([...ativas, ...outras]);
   }
 
   List<Medicacao> get _items => state.value ?? const [];

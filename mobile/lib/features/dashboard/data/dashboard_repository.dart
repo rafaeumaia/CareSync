@@ -1,3 +1,4 @@
+import '../../pacientes/data/paciente_repository.dart';
 import '../domain/dashboard_summary.dart';
 
 /// Contrato de acesso aos dados do Dashboard.
@@ -10,9 +11,43 @@ abstract interface class DashboardRepository {
 }
 
 /// Dados fixos do protótipo Figma Make (`Dashboard.tsx` e o `Header` que
-/// ele usa).
+/// ele usa), por pessoa cuidada: os do protótipo para a Maria, outros para o
+/// José e nenhuma tarefa para pessoas novas.
 class MockDashboardRepository implements DashboardRepository {
-  const MockDashboardRepository();
+  const MockDashboardRepository({this.pacienteId = PacientesMock.mariaId});
+
+  final String pacienteId;
+
+  static const summaryJose = DashboardSummary(
+    userName: 'Gustavo Werneck',
+    notificationCount: 3,
+    daysUntilNextAppointment: 15,
+    medicationsToday: 2,
+    tasks: [
+      DashboardTask(
+        id: 1,
+        title: 'Cálcio + Vitamina D',
+        timeLabel: '12:00',
+        type: DashboardTaskType.medication,
+        done: false,
+      ),
+      DashboardTask(
+        id: 2,
+        title: 'Medir pressão',
+        timeLabel: 'Manhã',
+        type: DashboardTaskType.health,
+        done: true,
+      ),
+    ],
+  );
+
+  static const summaryVazio = DashboardSummary(
+    userName: 'Gustavo Werneck',
+    notificationCount: 3,
+    daysUntilNextAppointment: null,
+    medicationsToday: 0,
+    tasks: [],
+  );
 
   static const summary = DashboardSummary(
     userName: 'Gustavo Werneck',
@@ -45,5 +80,9 @@ class MockDashboardRepository implements DashboardRepository {
   );
 
   @override
-  Future<DashboardSummary> fetchSummary() async => summary;
+  Future<DashboardSummary> fetchSummary() async => switch (pacienteId) {
+    PacientesMock.mariaId => summary,
+    PacientesMock.joseId => summaryJose,
+    _ => summaryVazio,
+  };
 }

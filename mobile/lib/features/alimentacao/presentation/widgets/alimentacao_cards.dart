@@ -38,6 +38,11 @@ class RefeicoesDoDiaCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (refeicoes.isEmpty)
+            Text(
+              'Nenhuma refeição cadastrada.',
+              style: _small(context.careSyncColors.mutedForeground),
+            ),
           for (var i = 0; i < refeicoes.length; i++) ...[
             if (i > 0) const SizedBox(height: 12),
             RefeicaoItem(

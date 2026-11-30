@@ -1,13 +1,29 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/data/paciente_scoped.dart';
 import '../../../core/session/current_user.dart';
+import '../../pacientes/state/pacientes_providers.dart';
 import '../data/indicadores_repository.dart';
 import '../domain/indicador.dart';
 
-/// Repositório de indicadores. Trocar pela implementação HTTP quando a API
-/// Django existir.
+/// Indicadores de cada pessoa cuidada. Trocar pela implementação HTTP
+/// quando a API Django existir.
+final indicadoresRepositoriesProvider =
+    Provider<PacienteScoped<IndicadoresRepository>>((ref) {
+      final today = ref.watch(currentDateProvider);
+      return PacienteScoped(
+        (id) => InMemoryIndicadoresRepository(
+          today: today,
+          initial: InMemoryIndicadoresRepository.seedFor(id, today),
+        ),
+      );
+    });
+
+/// Indicadores da pessoa cuidada ativa.
 final indicadoresRepositoryProvider = Provider<IndicadoresRepository>(
-  (ref) => InMemoryIndicadoresRepository(today: ref.watch(currentDateProvider)),
+  (ref) => ref
+      .watch(indicadoresRepositoriesProvider)
+      .of(ref.watch(pacienteAtivoIdProvider)),
 );
 
 /// Todas as medições de indicadores.

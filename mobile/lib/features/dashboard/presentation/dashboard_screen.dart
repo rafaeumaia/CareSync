@@ -12,6 +12,7 @@ import '../../../core/utils/date_formatters.dart';
 import '../../../core/widgets/app_fab.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/bottom_nav_shell.dart';
+import '../../pacientes/presentation/widgets/paciente_selector.dart';
 import '../domain/dashboard_summary.dart';
 import '../state/dashboard_providers.dart';
 import 'widgets/dashboard_widgets.dart';
@@ -30,6 +31,9 @@ import 'widgets/dashboard_widgets.dart';
 /// `card`, `primary`, `success` e `destructive`, respeitando o dark mode; e
 /// a data abaixo do header, fixa no protótipo ("Segunda-feira, 27 de
 /// Outubro"), mostra a data de hoje no mesmo formato.
+///
+/// Abaixo da data, "Cuidando de …" mostra a pessoa cuidada ativa e permite
+/// trocá-la ou adicionar outra; os dados do Início são dessa pessoa.
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
@@ -102,34 +106,45 @@ class _DashboardContent extends StatelessWidget {
     final horizontalPadding = isTablet
         ? AppSpacing.screenPaddingTablet
         : AppSpacing.screenPaddingMobile;
-    final sectionGap =
-        isTablet ? AppSpacing.sectionGapTablet : AppSpacing.sectionGapMobile;
+    final sectionGap = isTablet
+        ? AppSpacing.sectionGapTablet
+        : AppSpacing.sectionGapMobile;
     final days = summary.daysUntilNextAppointment;
 
     return SingleChildScrollView(
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints:
-              const BoxConstraints(maxWidth: AppSpacing.maxContentWidth),
+          constraints: const BoxConstraints(
+            maxWidth: AppSpacing.maxContentWidth,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Data do dia: `bg-white px-6 py-3` com a sombra padrão.
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
                 decoration: BoxDecoration(
                   color: colors.card,
                   boxShadow: AppShadows.card,
                 ),
-                child: Text(
-                  formatWeekdayDayMonth(today),
-                  style: AppTypography.inter(
-                    size: 14,
-                    lineHeight: 20,
-                    color: colors.mutedForeground,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      formatWeekdayDayMonth(today),
+                      style: AppTypography.inter(
+                        size: 14,
+                        lineHeight: 20,
+                        color: colors.mutedForeground,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const PacienteAtivoSelector(),
+                  ],
                 ),
               ),
               Padding(
@@ -149,7 +164,11 @@ class _DashboardContent extends StatelessWidget {
                           icon: 'stethoscope',
                           color: colors.primary,
                           label: 'Próxima em',
-                          value: days == 1 ? '1 dia' : '$days dias',
+                          value: switch (days) {
+                            null => '—',
+                            1 => '1 dia',
+                            _ => '$days dias',
+                          },
                           onTap: () => context.go(RoutePaths.consultas),
                         ),
                         QuickAccessCard(
