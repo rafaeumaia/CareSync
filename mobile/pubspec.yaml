@@ -44,6 +44,9 @@ dependencies:
   timezone: ^0.11.2
   flutter_timezone: ^5.1.1
   fl_chart: ^1.3.0
+  pdf: ^3.13.1
+  printing: ^5.15.1
+  file_picker: ^13.3.3
 
 dev_dependencies:
   flutter_test:
@@ -69,6 +72,8 @@ flutter:
 
   assets:
     - assets/icons/
+    # Inter (SIL OFL 1.1, ver OFL.txt) embutida nos relatórios PDF.
+    - assets/fonts/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

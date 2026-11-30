@@ -20,10 +20,19 @@ import 'package:flutter_svg/flutter_svg.dart';
 ///
 /// O protótipo usa sempre o tema claro do sonner; aqui o toast segue o
 /// tema do app (no escuro, as cores "success" escuras do próprio sonner).
-void showAppSuccessToast(BuildContext context, String message) {
+void showAppSuccessToast(BuildContext context, String message) =>
+    _showToast(context, message, error: false);
+
+/// Mostra um toast de erro (`toast.error(...)` do sonner): mesmo
+/// comportamento do [showAppSuccessToast], com as cores e o ícone "error"
+/// do sonner 2.0.3.
+void showAppErrorToast(BuildContext context, String message) =>
+    _showToast(context, message, error: true);
+
+void _showToast(BuildContext context, String message, {required bool error}) {
   final overlay = Overlay.of(context, rootOverlay: true);
   final toaster = _toasters[overlay] ??= _ToasterController(overlay);
-  toaster.show(message);
+  toaster.show(message, error: error);
 }
 
 final _toasters = Expando<_ToasterController>();
@@ -50,6 +59,13 @@ abstract final class _Sonner {
       'd="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214'
       '-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 '
       '001.137-.089l4-5.5z" clip-rule="evenodd"/></svg>';
+
+  static const errorIcon =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" '
+      'fill="currentColor" height="20" width="20"><path fill-rule="evenodd" '
+      'd="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-8-5a.75.75 0 01.75.75v4.5a.75'
+      '.75 0 01-1.5 0v-4.5A.75.75 0 0110 5zm0 10a1 1 0 100-2 1 1 0 000 2z" '
+      'clip-rule="evenodd"/></svg>';
 }
 
 /// Cores `--success-*` do sonner: claro e escuro.
@@ -67,11 +83,27 @@ abstract final class _Sonner {
         text: const Color(0xFF008A2E), // hsl(140, 100%, 27%)
       );
 
+/// Cores `--error-*` do sonner: claro e escuro.
+({Color background, Color border, Color text}) _errorColors(
+  Brightness brightness,
+) => brightness == Brightness.dark
+    ? (
+        background: const Color(0xFF2D0607), // hsl(358, 76%, 10%)
+        border: const Color(0xFF4D0408), // hsl(357, 89%, 16%)
+        text: const Color(0xFFFF9EA1), // hsl(358, 100%, 81%)
+      )
+    : (
+        background: const Color(0xFFFFF0F0), // hsl(359, 100%, 97%)
+        border: const Color(0xFFFFE0E1), // hsl(359, 100%, 94%)
+        text: const Color(0xFFE60000), // hsl(360, 100%, 45%)
+      );
+
 class _ToastData {
-  _ToastData(this.id, this.message);
+  _ToastData(this.id, this.message, {this.error = false});
 
   final int id;
   final String message;
+  final bool error;
   bool removed = false;
   bool swipedOut = false;
 }
@@ -86,8 +118,8 @@ class _ToasterController extends ChangeNotifier {
   /// Mais recente primeiro.
   final toasts = <_ToastData>[];
 
-  void show(String message) {
-    toasts.insert(0, _ToastData(_nextId++, message));
+  void show(String message, {bool error = false}) {
+    toasts.insert(0, _ToastData(_nextId++, message, error: error));
     if (_entry == null) {
       _entry = OverlayEntry(builder: (_) => _ToasterView(controller: this));
       _overlay.insert(_entry!);
@@ -249,7 +281,10 @@ class _ToastState extends State<_Toast> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = _successColors(Theme.of(context).brightness);
+    final brightness = Theme.of(context).brightness;
+    final colors = widget.toast.error
+        ? _errorColors(brightness)
+        : _successColors(brightness);
     final index = widget.index;
     if (index != null) _lastIndex = index;
     final removed = widget.toast.removed;
@@ -288,7 +323,7 @@ class _ToastState extends State<_Toast> {
               child: Transform.translate(
                 offset: const Offset(-1, 0),
                 child: SvgPicture.string(
-                  _Sonner.successIcon,
+                  widget.toast.error ? _Sonner.errorIcon : _Sonner.successIcon,
                   width: 20,
                   height: 20,
                   theme: SvgTheme(currentColor: colors.text),

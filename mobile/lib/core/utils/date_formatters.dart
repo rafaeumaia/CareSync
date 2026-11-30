@@ -48,3 +48,10 @@ String formatShortWeekday(DateTime date) => _shortWeekdays[date.weekday - 1];
 /// Data no formato `dd/mm`.
 String formatDdMm(DateTime date) =>
     '${_twoDigits(date.day)}/${_twoDigits(date.month)}';
+
+/// Data por extenso com mês em minúsculas: "20 de outubro de 2025"
+/// (`toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year:
+/// 'numeric' })` do protótipo).
+String formatLongDate(DateTime date) =>
+    '${_twoDigits(date.day)} de ${_months[date.month - 1].toLowerCase()} '
+    'de ${date.year}';

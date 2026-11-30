@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:caresync/core/pdf/pdf_file_exporter.dart';
+import 'package:caresync/core/pdf/pdf_preview_screen.dart';
 import 'package:caresync/core/router/app_router.dart';
 import 'package:caresync/core/router/route_paths.dart';
 import 'package:caresync/core/session/current_user.dart';
@@ -22,7 +24,11 @@ import 'package:caresync/features/indicadores/presentation/widgets/health_line_c
 import 'package:caresync/features/indicadores/presentation/widgets/indicator_card.dart';
 import 'package:caresync/features/indicadores/presentation/widgets/indicator_chart_card.dart';
 import 'package:caresync/features/indicadores/state/indicadores_providers.dart';
+import 'package:caresync/features/relatorios/domain/health_report.dart';
+import 'package:caresync/features/relatorios/state/relatorios_providers.dart';
 import 'package:caresync/main.dart';
+
+import '../../../helpers/fake_pdf.dart';
 
 /// Quinta-feira, 22/10/2026, 10:00.
 final _today = DateTime(2026, 10, 22);
@@ -33,6 +39,7 @@ Future<ProviderContainer> _pumpIndicadores(
   Size size = const Size(390, 844),
   ThemeData? theme,
   List<IndicatorRecord>? records,
+  FakePdfExporter? exporter,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -45,6 +52,10 @@ Future<ProviderContainer> _pumpIndicadores(
         indicadoresRepositoryProvider.overrideWithValue(
           InMemoryIndicadoresRepository(today: _today, initial: records),
         ),
+        pdfFileExporterProvider.overrideWithValue(
+          exporter ?? FakePdfExporter(),
+        ),
+        pdfPageViewBuilderProvider.overrideWithValue(fakePdfPageView),
       ],
       child: MaterialApp.router(
         theme: theme ?? AppTheme.light,
@@ -552,20 +563,46 @@ void main() {
     });
   });
 
-  testWidgets('"Gerar Relatório Completo (PDF)" continua só com o toast', (
+  testWidgets('"Gerar Relatório Completo (PDF)" gera, pré-visualiza e salva', (
     tester,
   ) async {
-    await _pumpIndicadores(tester);
-    final button = find.widgetWithText(
-      AppButton,
-      'Gerar Relatório Completo (PDF)',
+    final exporter = FakePdfExporter();
+    final container = await _pumpIndicadores(tester, exporter: exporter);
+    await _selectPeriod(tester, '30 dias');
+
+    await tapAndGenerate(
+      tester,
+      find.widgetWithText(AppButton, 'Gerar Relatório Completo (PDF)'),
     );
-    await tester.ensureVisible(button);
-    await tester.tap(button);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Relatório gerado com sucesso!'), findsOneWidget);
+
+    // Mesmo caminho da tela Relatórios: o relatório entra na lista.
+    final relatorio = container.read(relatoriosProvider).value!.single;
+    expect(relatorio.title, 'Relatório Completo de Saúde');
+    expect(relatorio.secoes, SecaoRelatorio.values.toSet());
+    expect(relatorio.period, ReportPeriod.lastDays(30, _today));
+    expect(relatorio.generatedAt, _now);
+
+    // Pré-visualização em tela cheia.
+    expect(find.byType(PdfPreviewScreen), findsOneWidget);
+    expect(
+      find.text('Pré-visualização: relatorio-completo-de-saude-2026-10-22.pdf'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('pdf-preview-save')));
+    await tester.pumpAndSettle();
+    final pdf = exporter.saved.single;
+    expect(isPdf(pdf.bytes), isTrue);
+    expect(
+      find.text('Download concluído: Relatório Completo de Saúde'),
+      findsOneWidget,
+    );
     await _waitToasts(tester);
+
+    await tester.tap(find.bySemanticsLabel('Voltar'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PdfPreviewScreen), findsNothing);
+    expect(find.byType(IndicadoresScreen), findsOneWidget);
   });
 
   testWidgets('Tema escuro e tela pequena: sem overflow e com rolagem', (

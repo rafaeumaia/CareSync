@@ -43,14 +43,18 @@ class AppBadge extends StatelessWidget {
             if (label != null) const SizedBox(width: 8),
           ],
           if (label != null)
-            Text(
-              label!,
-              maxLines: 1,
-              style: AppTypography.inter(
-                size: 12,
-                lineHeight: 16,
-                weight: FontWeight.w500,
-                color: foregroundColor,
+            // Encolhe com reticências se não houver espaço (telas estreitas).
+            Flexible(
+              child: Text(
+                label!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.inter(
+                  size: 12,
+                  lineHeight: 16,
+                  weight: FontWeight.w500,
+                  color: foregroundColor,
+                ),
               ),
             ),
         ],

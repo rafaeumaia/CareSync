@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/pdf/pdf_preview_screen.dart';
 import '../../../core/router/route_paths.dart';
 import '../../../core/session/current_user.dart';
 import '../../../core/theme/app_colors.dart';
@@ -13,6 +14,8 @@ import '../../../core/widgets/app_segmented_tabs.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../core/widgets/bottom_nav_shell.dart';
 import '../../../core/widgets/header_screen_layout.dart';
+import '../../relatorios/domain/health_report.dart';
+import '../../relatorios/presentation/report_flow.dart';
 import '../domain/indicador.dart';
 import '../state/indicadores_providers.dart';
 import 'widgets/adicionar_indicador_dialog.dart';
@@ -25,8 +28,11 @@ import 'widgets/indicator_chart_card.dart';
 ///   Peso, cada um com a medição mais recente;
 /// - gráficos de linha do histórico (pressão com sistólica e diastólica e
 ///   legenda);
-/// - "Gerar Relatório Completo (PDF)" só mostra um toast, como no protótipo
-///   (a geração real fica para a feature Relatórios);
+/// - "Gerar Relatório Completo (PDF)" (no protótipo, só um toast) gera de
+///   verdade, pelo mesmo fluxo da tela Relatórios, um relatório com todas
+///   as seções no período escolhido nos gráficos, e abre a pré-visualização
+///   (de onde se salva ou compartilha); o relatório entra na lista de
+///   Relatórios;
 /// - FAB verde abre "Adicionar Indicador"; BottomNav com "Saúde" ativa.
 ///
 /// Melhorias aprovadas além do protótipo: "Adicionar Registro" salva a
@@ -47,6 +53,34 @@ class _IndicadoresScreenState extends ConsumerState<IndicadoresScreen> {
 
   /// Período dos gráficos; 7 dias, como no protótipo.
   ChartPeriod _period = ChartPeriod.week;
+
+  /// "Gerar Relatório Completo (PDF)" em andamento.
+  var _generatingReport = false;
+
+  Future<void> _generateReport() async {
+    if (_generatingReport) return;
+    setState(() => _generatingReport = true);
+    final report = await generateReport(
+      context: context,
+      ref: ref,
+      request: HealthReportRequest(
+        period: ReportPeriod.lastDays(
+          _period.days,
+          ref.read(currentDateProvider),
+        ),
+        secoes: SecaoRelatorio.values.toSet(),
+      ),
+    );
+    if (!mounted) return;
+    setState(() => _generatingReport = false);
+    if (report != null) {
+      await showPdfPreview(
+        context,
+        pdf: report.pdf,
+        title: report.relatorio.title,
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -105,8 +139,8 @@ class _IndicadoresScreenState extends ConsumerState<IndicadoresScreen> {
         // `gap-2` do botão + `mr-2` do ícone.
         iconSpacing: 16,
         color: colors.success,
-        onPressed: () =>
-            showAppSuccessToast(context, 'Relatório gerado com sucesso!'),
+        loading: _generatingReport,
+        onPressed: _generateReport,
       ),
     ];
 
