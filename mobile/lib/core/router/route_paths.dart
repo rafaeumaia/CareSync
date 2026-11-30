@@ -1,6 +1,7 @@
-/// Caminhos de rota das 13 telas do CareSync (PROJECT_SPEC.md, seção 2),
-/// usados tanto pelo `GoRouter` (`core/router/app_router.dart`) quanto por
-/// qualquer navegação programática (`context.go(RoutePaths.dashboard)`).
+/// Caminhos de rota das telas do CareSync (PROJECT_SPEC.md, seção 2), usados
+/// tanto pelo `GoRouter` (`core/router/app_router.dart`) quanto por qualquer
+/// navegação programática (`context.go(RoutePaths.dashboard)`). O Chat do
+/// protótipo está fora do escopo e não tem rota.
 abstract final class RoutePaths {
   // Inicial / autenticação
   static const splash = '/splash';
@@ -19,5 +20,4 @@ abstract final class RoutePaths {
   static const alimentacao = '/alimentacao';
   static const perfil = '/perfil';
   static const configuracoes = '/configuracoes';
-  static const chat = '/chat';
 }

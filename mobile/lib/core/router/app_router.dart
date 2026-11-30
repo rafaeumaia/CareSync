@@ -6,7 +6,6 @@ import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/onboarding_screen.dart';
 import '../../features/auth/presentation/signup_screen.dart';
 import '../../features/auth/presentation/splash_screen.dart';
-import '../../features/chat/presentation/chat_screen.dart';
 import '../../features/configuracoes/presentation/configuracoes_screen.dart';
 import '../../features/consultas/presentation/consultas_screen.dart';
 import '../../features/dashboard/presentation/dashboard_screen.dart';
@@ -26,12 +25,12 @@ import 'route_paths.dart';
 ///   `relatorios`) usam `StatefulShellRoute.indexedStack`, preservando o
 ///   estado de cada aba.
 /// - As telas secundárias (`medicacoes`, `alimentacao`, `perfil`,
-///   `configuracoes`, `chat`) são navegadas como rotas "push", fora do
-///   shell — incluindo `configuracoes` e `chat`, que no protótipo original
-///   não tinham nenhum ponto de entrada na UI (problema #1 da seção 9 do
-///   PROJECT_SPEC.md); aqui já ficam preparadas com rota própria para que,
-///   ao implementar as telas, seja simples dar a elas um ponto de entrada
-///   real.
+///   `configuracoes`) são navegadas como rotas "push", fora do shell —
+///   incluindo `configuracoes`, que no protótipo original não tinha ponto de
+///   entrada na UI (problema #1 da seção 9 do PROJECT_SPEC.md) e aqui é
+///   aberta pela engrenagem do header padrão.
+/// - O Chat do protótipo foi removido do escopo (PROJECT_SPEC.md, seção 13)
+///   e não tem rota.
 final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: RoutePaths.splash,
@@ -105,10 +104,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RoutePaths.configuracoes,
         builder: (context, state) => const ConfiguracoesScreen(),
-      ),
-      GoRoute(
-        path: RoutePaths.chat,
-        builder: (context, state) => const ChatScreen(),
       ),
     ],
   );

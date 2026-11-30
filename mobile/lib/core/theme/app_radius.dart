@@ -18,11 +18,4 @@ abstract final class AppRadius {
 
   /// Cantos inferiores dos headers coloridos de tela (`rounded-b-3xl`).
   static const double headerBottom = 24;
-
-  /// Bolhas de chat (`rounded-2xl`).
-  static const double chatBubble = 16;
-
-  /// Canto "puxado" da bolha de chat de quem enviou a mensagem
-  /// (`rounded-br-sm` / `rounded-bl-sm`).
-  static const double chatBubbleTail = 4;
 }

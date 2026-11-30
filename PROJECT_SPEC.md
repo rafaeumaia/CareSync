@@ -12,7 +12,7 @@ CareSync é um aplicativo mobile de **organização do cuidado de idosos/pacient
 - Monitorar indicadores de saúde (pressão, glicemia, temperatura, peso) e alimentação/hidratação.
 - Manter um histórico e gerar relatórios (PDF) sobre a saúde do paciente.
 - Centralizar dados do perfil do idoso/paciente (condições de saúde, contatos de emergência, observações médicas).
-- Conectar cuidadores entre si (chat) para compartilhar informações do dia a dia do paciente.
+- ~~Conectar cuidadores entre si (chat) para compartilhar informações do dia a dia do paciente.~~ **[Fora do escopo — ver seção 13]** O CareSync não terá chat interno nesta versão.
 - Suportar diferentes perfis de usuário no cadastro: Cuidador Profissional, Cuidador Familiar e Responsável.
 
 ---
@@ -33,7 +33,7 @@ CareSync é um aplicativo mobile de **organização do cuidado de idosos/pacient
 | 10 | Relatórios | `RelatoriosScreen.tsx` | `relatorios` | Principal / aba do BottomNav |
 | 11 | Perfil (do idoso) | `PerfilScreen.tsx` | `perfil` | Secundária |
 | 12 | Configurações | `ConfiguracoesScreen.tsx` | `configuracoes` | Secundária (**órfã**, ver seção 12) |
-| 13 | Chat | `ChatScreen.tsx` | `chat` | Secundária (**órfã**, ver seção 12) |
+| 13 | Chat | `ChatScreen.tsx` | `chat` | **[Fora do escopo — ver seção 13]** — existe no protótipo, mas foi removida do app |
 
 ### Detalhamento por tela
 
@@ -67,7 +67,7 @@ CareSync é um aplicativo mobile de **organização do cuidado de idosos/pacient
 
 **12. Configurações** — Header customizado azul com seta de voltar, grupos "Conta" (Alterar senha), "Preferências" (Notificações — toggle, Tema escuro — toggle funcional, Idioma), "Suporte" (Ajuda/FAQ), botão "Sair" com confirmação (AlertDialog), rodapé com versão do app, BottomNav.
 
-**13. Chat** — Header customizado azul com avatar do contato, status "Online", menu de opções (sem ação); lista de mensagens (bolhas azul para usuário, brancas para o outro), campo de digitação com botões de anexo/imagem (sem ação) e botão de enviar. **Sem BottomNav.**
+**13. Chat** **[Fora do escopo — ver seção 13]** — descrição mantida apenas como registro do protótipo. Header customizado azul com avatar do contato, status "Online", menu de opções (sem ação); lista de mensagens (bolhas azul para usuário, brancas para o outro), campo de digitação com botões de anexo/imagem (sem ação) e botão de enviar. **Sem BottomNav.**
 
 ---
 
@@ -107,7 +107,7 @@ configuracoes --(botão "Sair" + confirmação)--> login  [autenticado = false]
 **Notas sobre o mapa:**
 - O BottomNav tem exatamente 4 itens fixos: Início (`dashboard`), Agenda (`consultas`), Saúde (`indicadores`), Relatórios (`relatorios`). Aparece em todas as telas principais e na maioria das secundárias, exceto `chat`.
 - `medicacoes`, `alimentacao`, `perfil`, `configuracoes` usam um header colorido próprio com seta de "voltar para dashboard", em vez do `Header` padrão — ou seja, são navegadas como "sub-telas", não como abas.
-- **`configuracoes` e `chat` não possuem nenhum ponto de entrada na UI** — nenhum botão, ícone ou link do protótipo navega para elas. Só são alcançáveis manipulando o estado diretamente (ver seção 12).
+- **`configuracoes` e `chat` não possuem nenhum ponto de entrada na UI** (no app, Configurações é aberta pela engrenagem do header; o Chat foi removido — seção 13) — nenhum botão, ícone ou link do protótipo navega para elas. Só são alcançáveis manipulando o estado diretamente (ver seção 12).
 - Não existe um mecanismo real de proteção de rota: o estado `isAuthenticated` é setado no login, mas nenhuma tela verifica esse estado antes de ser exibida.
 
 ---
@@ -222,7 +222,7 @@ Tokens definidos em `globals.css` (tema claro e escuro):
 - **Perfil:** edição dos campos do perfil reflete no estado imediatamente (embora sem um fluxo formal de "descartar alterações").
 - **Contato de emergência:** link `tel:` funcional para ligação direta.
 - **Configurações:** alternância de tema claro/escuro realmente propaga para o app inteiro; logout com confirmação realmente desautentica e volta para o login.
-- **Chat:** envio de mensagens real (adiciona à lista local, com hora atual), Enter para enviar.
+- **Chat** **[Fora do escopo — ver seção 13]**: envio de mensagens real (adiciona à lista local, com hora atual), Enter para enviar.
 
 ## 8. Funcionalidades que são APENAS MOCK (sem efeito real ou sem persistência)
 
@@ -235,7 +235,7 @@ Tokens definidos em `globals.css` (tema claro e escuro):
 - **Alimentação:** "Planejamento Semanal" é um calendário com status fixo, não conectado às refeições reais do dia; dialog "Adicionar Refeição" tem campos não controlados e o envio não insere a refeição na lista (só toast).
 - **Relatórios:** lista de relatórios é estática (fixture); botões "Baixar" e "Compartilhar" apenas disparam toast, sem download/compartilhamento real.
 - **Configurações:** toggle de "Notificações" é decorativo (estado fixo `true`, sem `onChange`); itens "Alterar senha", "Idioma" e "Ajuda/FAQ" têm handler vazio (`onClick: () => {}`), não abrem nada.
-- **Chat:** botões de anexo, imagem e menu de opções (3 pontos) sem ação; conversa é fixture local, sem envio/recepção real; não há indicação de "digitando..." nem entrega real.
+- **Chat** **[Fora do escopo — ver seção 13]**: botões de anexo, imagem e menu de opções (3 pontos) sem ação; conversa é fixture local, sem envio/recepção real; não há indicação de "digitando..." nem entrega real.
 - **Header:** ícone de notificações (sino) é puramente decorativo, sem lista de notificações associada.
 
 ---
@@ -268,9 +268,9 @@ lib/
                    shell de navegação para as 4 abas do BottomNav
                    (dashboard, consultas, indicadores, relatorios),
                    rotas "push" para as telas secundárias
-                   (medicacoes, alimentacao, perfil, configuracoes, chat) —
-                   com entrada visível de verdade para configuracoes e chat
-                   (correção do problema #1 da seção 9).
+                   (medicacoes, alimentacao, perfil, configuracoes) —
+                   com entrada visível de verdade para configuracoes
+                   (correção do problema #1 da seção 9). Sem Chat (seção 13).
     widgets/     — componentes reutilizáveis: AppHeader (padrão),
                    ColoredScreenHeader (padrão dos headers coloridos com voltar),
                    BottomNavShell, PrimaryFab, AppCard, EmptyState, etc.
@@ -284,7 +284,6 @@ lib/
     relatorios/
     perfil/
     configuracoes/
-    chat/
       presentation/  — telas e widgets específicos da feature
       state/         — gerenciamento de estado (providers/notifiers)
       domain/        — modelos de dados da feature
@@ -312,7 +311,6 @@ Tudo que hoje é mock ou apenas em memória (seção 8) precisará de suporte re
 - **Relatórios:** geração e armazenamento real de relatórios, download e compartilhamento (arquivo real, não apenas toast).
 - **Perfil do paciente/idoso:** persistência de dados cadastrais, condições de saúde, contatos de emergência, observações médicas, histórico de edições.
 - **Configurações:** persistência de preferências (tema, idioma, notificações) por usuário; fluxo real de "Ajuda/FAQ".
-- **Chat:** mensageria real entre cuidadores (envio/recebimento, histórico, múltiplas conversas, indicação de leitura/online), suporte a anexos e imagens.
 - **Notificações:** central de notificações real para o sino do Header (hoje decorativo).
 - **Multiusuário/perfis:** suporte real aos três tipos de usuário definidos no cadastro (Cuidador Profissional, Cuidador Familiar, Responsável), possivelmente com permissões diferentes e vínculo a um ou mais pacientes/idosos.
 
@@ -333,8 +331,17 @@ Modelagem preliminar (a refinar durante o design da API), inferida das telas e d
 - **MetaHidratacao** — id, paciente (FK), meta diária (ml).
 - **Relatorio** — id, paciente (FK), título, categoria (Geral/Consultas/Medicamentos/Indicadores/Alimentação), arquivo (PDF), tamanho, data de geração, gerado por (FK User).
 - **Notificacao** — id, usuário destinatário (FK), título, mensagem, tipo, lida (bool), data de criação — para alimentar o sino do Header e os lembretes de medicação.
-- **Conversa** — id, participantes (FK User, N:N), paciente relacionado (FK, opcional).
-- **Mensagem** — id, conversa (FK), remetente (FK User), texto, anexo (opcional), data/hora, lida (bool).
+
+---
+
+## 13. Decisões de produto
+
+### Sem chat interno (decisão do produto)
+
+- **O CareSync não terá chat interno nesta versão.** A tela Chat do protótipo (`ChatScreen.tsx`) foi removida do app e não existe no backend (sem conversas, mensagens, polling, WebSocket, Django Channels ou notificações de mensagens).
+- **Comunicação direta entre cuidadores/familiares não faz parte do escopo atual.** Eles já usam ferramentas externas, como o WhatsApp.
+- **Compartilhamento de relatórios e documentos continua pelo compartilhamento nativo do dispositivo** (folha de compartilhamento do sistema), inclusive com aplicativos externos como o WhatsApp.
+- **Não criar novamente o Chat sem autorização explícita** (ver `CLAUDE.md`).
 
 ---
 

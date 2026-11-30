@@ -21,9 +21,11 @@ Este arquivo define as regras fixas de como este projeto deve ser conduzido. Est
 ## Fidelidade visual
 
 - A reprodução em Flutter deve ser **visualmente o mais fiel possível** ao Figma Make: mesmas cores, tipografia, espaçamentos, raios de borda, sombras e iconografia documentados em `PROJECT_SPEC.md`.
-- **Corrigir inconsistências técnicas do protótipo sem alterar sua identidade visual.** Exemplos de inconsistências já identificadas: cores hardcoded em vez de tokens de tema (quebra dark mode em algumas telas), botões sem ação (mock), telas sem ponto de entrada na navegação (Configurações e Chat), formulários não controlados. Essas inconsistências devem ser corrigidas na implementação Flutter (ex.: usar tokens de tema consistentemente, dar navegação real a todas as telas, remover/implementar handlers vazios), mas sem mudar a aparência, cores, textos ou identidade visual definidos pelo Figma.
+- **Corrigir inconsistências técnicas do protótipo sem alterar sua identidade visual.** Exemplos de inconsistências já identificadas: cores hardcoded em vez de tokens de tema (quebra dark mode em algumas telas), botões sem ação (mock), telas sem ponto de entrada na navegação (Configurações; o Chat está fora do escopo), formulários não controlados. Essas inconsistências devem ser corrigidas na implementação Flutter (ex.: usar tokens de tema consistentemente, dar navegação real a todas as telas, remover/implementar handlers vazios), mas sem mudar a aparência, cores, textos ou identidade visual definidos pelo Figma.
 
 ## Escopo de funcionalidades
+
+- **O CareSync não tem chat interno nesta versão.** A tela Chat do protótipo do Figma está fora do escopo: não implementar no Flutter nem no backend (sem conversas, mensagens, polling, WebSocket, Django Channels ou notificações de mensagens). Comunicação direta entre cuidadores/familiares não faz parte do escopo atual; eles usam ferramentas externas, como o WhatsApp. Compartilhamento de relatórios e documentos continua pelo compartilhamento nativo do dispositivo, inclusive com apps externos. **Não criar novamente o Chat sem autorização explícita** (ver `PROJECT_SPEC.md`, seção 13).
 
 - **Não inventar funcionalidades que não existam no Figma sem autorização.** Qualquer funcionalidade nova, tela nova, ou fluxo não presente no protótipo deve ser proposta e aprovada antes de ser implementada.
 
