@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Acesso à API do CareSync (também em release). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Lembretes locais de medicação (flutter_local_notifications).
          POST_NOTIFICATIONS e VIBRATE já vêm do plugin. -->
     <!-- Reagenda os lembretes após reiniciar o aparelho. -->

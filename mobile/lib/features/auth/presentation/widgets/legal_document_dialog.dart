@@ -16,6 +16,9 @@ Future<void> showLegalDocumentDialog({
 }) {
   // Uma busca por abertura, mesmo que o diálogo seja reconstruído.
   final future = repository.fetch(documento);
+  // O FutureBuilder mostra o erro; aqui só evita "erro não tratado" se a
+  // falha chegar antes de ele assinar o Future.
+  future.ignore();
   return showAppDialog<void>(
     context: context,
     title: documento.title,

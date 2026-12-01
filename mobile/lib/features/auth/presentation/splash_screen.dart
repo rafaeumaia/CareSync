@@ -2,12 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/router/route_paths.dart';
 import '../../../core/theme/app_colors.dart';
+import '../domain/auth_state.dart';
+import '../state/auth_providers.dart';
 
 /// Tela de abertura do CareSync (PROJECT_SPEC.md, seção 2 — "Splash").
 ///
@@ -16,14 +19,19 @@ import '../../../core/theme/app_colors.dart';
 /// app e slogan, com animação de entrada (fade + scale). Confirmado também
 /// em `App.tsx` do protótipo: a tela permanece visível por exatos 2
 /// segundos e então navega automaticamente para o Onboarding.
-class SplashScreen extends StatefulWidget {
+///
+/// Com a sessão real, a Splash também cobre a restauração da sessão: sem
+/// sessão, segue para o Onboarding só depois dos 2s **e** da restauração;
+/// com sessão válida, o roteador leva ao Início assim que ela termina. Nada
+/// de Login ou Início aparece antes da hora.
+class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
 
   @override
-  State<SplashScreen> createState() => _SplashScreenState();
+  ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
+class _SplashScreenState extends ConsumerState<SplashScreen>
     with TickerProviderStateMixin {
   /// `setTimeout(..., 2000)` em `App.tsx` do protótipo original.
   static const _autoNavigateDelay = Duration(seconds: 2);
@@ -41,6 +49,7 @@ class _SplashScreenState extends State<SplashScreen>
   late final Animation<double> _pulseScale;
 
   Timer? _navigationTimer;
+  var _minimumElapsed = false;
 
   @override
   void initState() {
@@ -70,9 +79,18 @@ class _SplashScreenState extends State<SplashScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _navigationTimer = Timer(_autoNavigateDelay, () {
-        if (mounted) context.go(RoutePaths.onboarding);
+        _minimumElapsed = true;
+        _continueIfReady();
       });
     });
+  }
+
+  /// Sem sessão (restauração concluída) e depois dos 2s: Onboarding.
+  void _continueIfReady() {
+    if (!mounted || !_minimumElapsed) return;
+    if (ref.read(authControllerProvider) is Unauthenticated) {
+      context.go(RoutePaths.onboarding);
+    }
   }
 
   @override
@@ -85,6 +103,7 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(authControllerProvider, (_, _) => _continueIfReady());
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light.copyWith(
         statusBarColor: Colors.transparent,
@@ -143,10 +162,8 @@ class _SplashContent extends StatelessWidget {
       children: [
         AnimatedBuilder(
           animation: pulseController,
-          builder: (context, child) => Transform.scale(
-            scale: pulseScale.value,
-            child: child,
-          ),
+          builder: (context, child) =>
+              Transform.scale(scale: pulseScale.value, child: child),
           child: const _SplashHeart(),
         ),
         const SizedBox(height: 16),
@@ -185,11 +202,7 @@ class _SplashHeart extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          SvgPicture.asset(
-            'assets/icons/heart.svg',
-            width: 80,
-            height: 80,
-          ),
+          SvgPicture.asset('assets/icons/heart.svg', width: 80, height: 80),
           const _SplashHeartDot(),
         ],
       ),

@@ -13,7 +13,9 @@ import '../domain/medicacao.dart';
 /// quando a API Django existir.
 final medicacaoRepositoriesProvider =
     Provider<PacienteScoped<MedicacaoRepository>>(
-      (ref) => PacienteScoped(
+      (ref) => accountScopedStore(
+        ref,
+
         (id) => InMemoryMedicacaoRepository(
           initial: InMemoryMedicacaoRepository.seedFor(id),
         ),

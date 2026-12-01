@@ -22,6 +22,7 @@ import 'package:caresync/features/relatorios/state/relatorios_providers.dart';
 
 import '../../../helpers/fake_notification_gateway.dart';
 import '../../../helpers/fake_pdf.dart';
+import '../../../helpers/fake_session.dart';
 
 final _today = DateTime(2026, 11, 30);
 final _now = DateTime(2026, 11, 30, 14, 5);
@@ -34,6 +35,7 @@ final _now = DateTime(2026, 11, 30, 14, 5);
       currentDateProvider.overrideWithValue(_today),
       clockProvider.overrideWithValue(() => _now),
       localNotificationGatewayProvider.overrideWithValue(gateway),
+      signedIn(),
     ],
   );
   addTearDown(container.dispose);

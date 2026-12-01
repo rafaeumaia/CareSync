@@ -19,6 +19,7 @@ import '../domain/documento_legal.dart';
 import '../domain/signup.dart';
 import '../state/auth_providers.dart';
 import 'login_screen.dart' show isValidHtmlEmail;
+import 'widgets/auth_error_banner.dart';
 import 'widgets/auth_scroll_layout.dart';
 import 'widgets/legal_document_dialog.dart';
 import 'widgets/onboarding_page_indicator.dart';
@@ -88,6 +89,15 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
 
   /// Falha do envio que não é de um campo (ex.: sem conexão).
   String? _submitError;
+
+  /// Erros de campo devolvidos pela API (ex.: senha recusada pelo
+  /// servidor), com o texto do campo quando vieram: somem ao editá-lo.
+  var _serverErrors = <String, (String message, String value)>{};
+
+  String? _serverError(String field, String value) {
+    final error = _serverErrors[field];
+    return error != null && error.$2 == value ? error.$1 : null;
+  }
 
   final _name = TextEditingController();
   final _email = TextEditingController();
@@ -177,6 +187,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
       _submitted = true;
       _errors = errors;
       _submitError = null;
+      _serverErrors = {};
     });
     if (!errors.isValid) {
       _focusFirstInvalid(errors);
@@ -235,12 +246,26 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     firstInvalid.requestFocus();
   }
 
+  String _fieldText(String field) => switch (field) {
+    'name' => _name.text,
+    'email' => _email.text,
+    'phone' => _phone.text,
+    'password' => _password.text,
+    _ => '',
+  };
+
   void _showFailure(SignupFailure failure) {
     if (!mounted) return;
     setState(() {
       if (failure.reason == SignupFailureReason.emailAlreadyRegistered) {
         _emailTakenError = failure.message;
         _emailTakenFor = _email.text.trim();
+      } else if (failure.reason == SignupFailureReason.validation) {
+        _serverErrors = {
+          for (final MapEntry(:key, :value) in failure.fieldErrors.entries)
+            key: (value, _fieldText(key)),
+        };
+        _submitError = failure.message;
       } else {
         _submitError = failure.message;
       }
@@ -326,7 +351,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                 textInputAction: TextInputAction.next,
                 autofillHints: const [AutofillHints.name],
                 onSubmitted: (_) => _emailFocus.requestFocus(),
-                errorText: _errors.name,
+                errorText: _errors.name ?? _serverError('name', _name.text),
               ),
               gap,
               AppTextField(
@@ -353,7 +378,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                 autofillHints: const [AutofillHints.telephoneNumberNational],
                 inputFormatters: const [BrazilianPhoneInputFormatter()],
                 onSubmitted: (_) => _passwordFocus.requestFocus(),
-                errorText: _errors.phone,
+                errorText: _errors.phone ?? _serverError('phone', _phone.text),
               ),
               gap,
               AppTextField(
@@ -367,7 +392,9 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                 textInputAction: TextInputAction.next,
                 autofillHints: const [AutofillHints.newPassword],
                 onSubmitted: (_) => _confirmPasswordFocus.requestFocus(),
-                errorText: _errors.password,
+                errorText:
+                    _errors.password ??
+                    _serverError('password', _password.text),
                 suffix: _PasswordVisibilityToggle(
                   visible: _showPassword,
                   fieldLabel: 'senha',
@@ -417,7 +444,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
         ),
         if (_submitError != null) ...[
           gap,
-          _SubmitErrorBanner(message: _submitError!),
+          AuthErrorBanner(message: _submitError!),
           const SizedBox(height: 24),
         ] else
           // `space-y-4` do aceite + `mt-6` do botão (inline, sem colapso).
@@ -606,47 +633,6 @@ class _PasswordVisibilityToggle extends StatelessWidget {
 /// Falha do envio que não pertence a um campo: fundo `destructive` a 10%,
 /// cantos `rounded-md`, padding de 12px, ícone de alerta de 16px a 8px do
 /// texto (14px, `destructive`). Anunciada por leitores de tela.
-class _SubmitErrorBanner extends StatelessWidget {
-  const _SubmitErrorBanner({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final destructive = context.careSyncColors.destructive;
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: destructive.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: LucideIcon('circle-alert', size: 16, color: destructive),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                message,
-                style: AppTypography.inter(
-                  size: 14,
-                  lineHeight: 20,
-                  color: destructive,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// Conteúdo do diálogo de sucesso (`DialogHeader` centralizado): coração
 /// preenchido `success` de 32px num círculo `success` a 10% de 64px; 24px
 /// abaixo (`mb-4` + `gap-2`), o título de 24px/600 (`text-2xl

@@ -11,7 +11,9 @@ import '../domain/indicador.dart';
 final indicadoresRepositoriesProvider =
     Provider<PacienteScoped<IndicadoresRepository>>((ref) {
       final today = ref.watch(currentDateProvider);
-      return PacienteScoped(
+      return accountScopedStore(
+        ref,
+
         (id) => InMemoryIndicadoresRepository(
           today: today,
           initial: InMemoryIndicadoresRepository.seedFor(id, today),

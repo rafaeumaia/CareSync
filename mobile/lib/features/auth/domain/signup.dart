@@ -23,18 +23,38 @@ class SignupRequest {
 }
 
 /// Motivos de falha do cadastro que a tela trata de forma específica.
-enum SignupFailureReason { emailAlreadyRegistered, network, unknown }
+enum SignupFailureReason {
+  emailAlreadyRegistered,
+
+  /// A API recusou algum campo (ex.: senha fraca); ver
+  /// [SignupFailure.fieldErrors].
+  validation,
+
+  /// Não há termos de uso publicados na API (o cadastro exige aceitá-los).
+  termsUnavailable,
+  network,
+  unknown,
+}
 
 /// Falha do cadastro, lançada pelo repositório (ex.: resposta da API
 /// Django ou falta de conexão).
 class SignupFailure implements Exception {
-  const SignupFailure(this.reason);
+  const SignupFailure(this.reason, {this.fieldErrors = const {}});
 
   final SignupFailureReason reason;
+
+  /// Mensagens da API por campo do formulário (`name`, `email`, `phone`,
+  /// `password`), para mostrar no campo certo.
+  final Map<String, String> fieldErrors;
 
   String get message => switch (reason) {
     SignupFailureReason.emailAlreadyRegistered =>
       'Este e-mail já está cadastrado.',
+    SignupFailureReason.validation =>
+      'Verifique os dados informados e tente novamente.',
+    SignupFailureReason.termsUnavailable =>
+      'Os termos de uso não estão disponíveis no momento. Tente novamente '
+          'mais tarde.',
     SignupFailureReason.network =>
       'Sem conexão com a internet. Verifique e tente novamente.',
     SignupFailureReason.unknown =>

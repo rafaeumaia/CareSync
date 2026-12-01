@@ -1,11 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/alimentacao/presentation/alimentacao_screen.dart';
+import '../../features/auth/domain/auth_state.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/onboarding_screen.dart';
 import '../../features/auth/presentation/signup_screen.dart';
 import '../../features/auth/presentation/splash_screen.dart';
+import '../../features/auth/state/auth_providers.dart';
 import '../../features/configuracoes/presentation/configuracoes_screen.dart';
 import '../../features/consultas/presentation/consultas_screen.dart';
 import '../../features/dashboard/presentation/dashboard_screen.dart';
@@ -31,9 +34,19 @@ import 'route_paths.dart';
 ///   aberta pela engrenagem do header padrão.
 /// - O Chat do protótipo foi removido do escopo (PROJECT_SPEC.md, seção 13)
 ///   e não tem rota.
+/// - Guardas de sessão ([authRedirect]): o roteador reage ao estado da
+///   sessão (login, logout, sessão expirada) sem navegação manual.
 final appRouterProvider = Provider<GoRouter>((ref) {
+  // O roteador não é recriado quando a sessão muda: só reavalia os guards.
+  final session = ValueNotifier<AuthState>(ref.read(authControllerProvider));
+  ref.listen(authControllerProvider, (_, next) => session.value = next);
+  ref.onDispose(session.dispose);
+
   return GoRouter(
     initialLocation: RoutePaths.splash,
+    refreshListenable: session,
+    redirect: (context, state) =>
+        authRedirect(session.value, state.matchedLocation),
     routes: [
       GoRoute(
         path: RoutePaths.splash,
@@ -108,3 +121,25 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     ],
   );
 });
+
+/// Telas abertas sem sessão.
+const _publicRoutes = {
+  RoutePaths.splash,
+  RoutePaths.onboarding,
+  RoutePaths.login,
+  RoutePaths.signup,
+};
+
+/// Para onde ir em [location] dado o estado da sessão (`null` = fica):
+/// - restaurando a sessão: só a Splash (nada de Login/Início piscando);
+/// - com sessão: telas públicas levam ao Início;
+/// - sem sessão: telas privadas levam ao Login.
+@visibleForTesting
+String? authRedirect(AuthState auth, String location) {
+  final isPublic = _publicRoutes.contains(location);
+  return switch (auth) {
+    AuthRestoring() => location == RoutePaths.splash ? null : RoutePaths.splash,
+    Authenticated() => isPublic ? RoutePaths.dashboard : null,
+    Unauthenticated() => isPublic ? null : RoutePaths.login,
+  };
+}

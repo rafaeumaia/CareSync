@@ -7,10 +7,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:caresync/core/router/route_paths.dart';
+import 'package:caresync/core/session/current_user.dart';
 import 'package:caresync/core/theme/app_colors.dart';
 import 'package:caresync/core/theme/app_theme.dart';
 import 'package:caresync/core/widgets/app_button.dart';
 import 'package:caresync/features/auth/data/auth_repository.dart';
+import 'package:caresync/features/auth/data/legal_documents_repository.dart';
 import 'package:caresync/features/auth/domain/signup.dart';
 import 'package:caresync/features/auth/presentation/login_screen.dart';
 import 'package:caresync/features/auth/presentation/signup_screen.dart';
@@ -28,6 +30,22 @@ class _FakeAuthRepository implements AuthRepository {
     requests.add(request);
     await onSignUp?.call();
   }
+
+  // Sem sessão: a abertura do Login não restaura nada.
+  @override
+  Future<CurrentUser?> restoreSession() async => null;
+
+  @override
+  Future<CurrentUser> login({
+    required String email,
+    required String password,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<CurrentUser> getMe() => throw UnimplementedError();
+
+  @override
+  Future<void> logout() async {}
 }
 
 const _termsText = 'Aceito os termos de uso e política de privacidade';
@@ -45,7 +63,12 @@ Future<_FakeAuthRepository> _pump(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [authRepositoryProvider.overrideWithValue(repository)],
+      overrides: [
+        authRepositoryProvider.overrideWithValue(repository),
+        legalDocumentsRepositoryProvider.overrideWithValue(
+          const PendingLegalDocumentsRepository(),
+        ),
+      ],
       child: MaterialApp.router(
         theme: theme ?? AppTheme.light,
         routerConfig: GoRouter(
@@ -476,6 +499,53 @@ void main() {
     pending.complete();
     await tester.pumpAndSettle();
     expect(find.text('Ir para o login'), findsOneWidget);
+  });
+
+  testWidgets('47 erros de campo da API aparecem no campo e somem ao editar', (
+    tester,
+  ) async {
+    final repository = await _pump(tester);
+    repository.onSignUp = () async => throw const SignupFailure(
+      SignupFailureReason.validation,
+      fieldErrors: {
+        'password': 'Esta senha é muito comum.',
+        'phone': 'Informe o telefone com DDD.',
+      },
+    );
+    await _chooseType(tester, 'Cuidador Familiar');
+    await _submitValid(tester);
+
+    expect(find.text('Esta senha é muito comum.'), findsOneWidget);
+    expect(find.text('Informe o telefone com DDD.'), findsOneWidget);
+    expect(
+      find.text('Verifique os dados informados e tente novamente.'),
+      findsOneWidget,
+    );
+    expect(find.text('Ir para o login'), findsNothing);
+
+    // Editar a senha tira só o erro dela.
+    await tester.enterText(_field('Senha'), 'OutraSenha#2026');
+    await tester.pump();
+    expect(find.text('Esta senha é muito comum.'), findsNothing);
+    expect(find.text('Informe o telefone com DDD.'), findsOneWidget);
+  });
+
+  testWidgets('termos indisponíveis na API: mensagem acima do botão', (
+    tester,
+  ) async {
+    final repository = await _pump(tester);
+    repository.onSignUp = () async =>
+        throw const SignupFailure(SignupFailureReason.termsUnavailable);
+    await _chooseType(tester, 'Cuidador Familiar');
+    await _submitValid(tester);
+    expect(
+      find.text(
+        'Os termos de uso não estão disponíveis no momento. Tente novamente '
+        'mais tarde.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Ir para o login'), findsNothing);
   });
 
   testWidgets('Falhas: e-mail já cadastrado no campo, outras acima do botão', (

@@ -12,7 +12,8 @@ import '../domain/refeicao_avulsa.dart';
 /// quando a API Django existir.
 final alimentacaoRepositoriesProvider =
     Provider<PacienteScoped<AlimentacaoRepository>>(
-      (ref) => PacienteScoped(InMemoryAlimentacaoRepository.forPaciente),
+      (ref) =>
+          accountScopedStore(ref, InMemoryAlimentacaoRepository.forPaciente),
     );
 
 /// Alimentação da pessoa cuidada ativa.

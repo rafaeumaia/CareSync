@@ -9,7 +9,9 @@ import '../domain/consulta.dart';
 /// a API Django existir.
 final consultaRepositoriesProvider =
     Provider<PacienteScoped<ConsultaRepository>>(
-      (ref) => PacienteScoped(
+      (ref) => accountScopedStore(
+        ref,
+
         (id) => InMemoryConsultaRepository(
           initial: InMemoryConsultaRepository.seedFor(id),
         ),

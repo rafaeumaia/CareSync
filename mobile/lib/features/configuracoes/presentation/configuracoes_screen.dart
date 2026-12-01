@@ -15,6 +15,7 @@ import '../../../core/widgets/colored_back_header.dart';
 import '../../../core/widgets/sub_screen_layout.dart';
 import '../../../core/widgets/tinted_icon_circle.dart';
 import 'widgets/settings_widgets.dart';
+import '../../auth/state/auth_providers.dart';
 
 /// Configurações (PROJECT_SPEC.md, seção 2), fiel a
 /// `ConfiguracoesScreen.tsx` do protótipo Figma Make. São configurações da
@@ -62,7 +63,8 @@ class ConfiguracoesScreen extends ConsumerWidget {
         confirmLabel: 'Sair',
         confirmColor: colors.destructive,
       );
-      if (confirmed && context.mounted) context.go(RoutePaths.login);
+      // Encerra a sessão; o roteador leva ao Login.
+      if (confirmed) await ref.read(authControllerProvider.notifier).logout();
     }
 
     final muted = colors.mutedForeground;

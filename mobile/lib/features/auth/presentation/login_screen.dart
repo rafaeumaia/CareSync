@@ -1,22 +1,30 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/api/api_exception.dart';
 import '../../../core/router/route_paths.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_text_field.dart';
 import '../../../core/widgets/app_text_link.dart';
+import '../state/auth_providers.dart';
+import 'widgets/auth_error_banner.dart';
 import 'widgets/auth_scroll_layout.dart';
 
 /// Login do CareSync (PROJECT_SPEC.md, seção 2 — "Login").
 ///
-/// Reproduz `LoginScreen.tsx` do protótipo Figma Make, incluindo o
-/// comportamento atual (mock): não há autenticação real. O protótipo usa um
+/// Reproduz `LoginScreen.tsx` do protótipo Figma Make. O protótipo usa um
 /// `<form>` com os campos `required` e o e-mail `type="email"`, então o
 /// navegador só deixa enviar com e-mail em formato válido e senha
-/// preenchida; qualquer combinação que passe nisso entra no app
-/// (`App.tsx` → `dashboard`). Nenhuma credencial é armazenada.
+/// preenchida (a mesma validação aqui).
+///
+/// Autenticação real (API Django): "Entrar" fica carregando e não aceita
+/// novos toques até a resposta; erro de credenciais, de rede etc. aparece
+/// numa faixa acima do botão, com a mensagem do app (nunca texto técnico).
+/// Com sucesso, a sessão muda e o roteador leva ao Início. A senha nunca é
+/// guardada.
 ///
 /// - "Esqueci minha senha" não tem ação no protótipo (sem `onClick`).
 /// - O protótipo não tem ícones nos campos nem botão de mostrar/ocultar
@@ -25,14 +33,16 @@ import 'widgets/auth_scroll_layout.dart';
 /// Correção de inconsistência do protótipo (CLAUDE.md): `#EAF6FF` e
 /// `#2F80ED` estavam hardcoded; aqui usam os tokens `background` e
 /// `primary` (idênticos no tema claro), respeitando o dark mode.
-class LoginScreen extends StatefulWidget {
+class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends ConsumerState<LoginScreen> {
+  var _loading = false;
+  String? _error;
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _emailFocus = FocusNode();
@@ -49,7 +59,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
   /// Equivalente ao envio do `<form>`: o navegador valida os campos na ordem
   /// do DOM e, se algum for inválido, bloqueia o envio e foca esse campo.
-  void _handleSubmit() {
+  Future<void> _handleSubmit() async {
+    if (_loading) return;
     if (!isValidHtmlEmail(_emailController.text)) {
       _emailFocus.requestFocus();
       return;
@@ -59,7 +70,25 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
     FocusManager.instance.primaryFocus?.unfocus();
-    context.go(RoutePaths.dashboard);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(authControllerProvider.notifier)
+          .login(
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+          );
+      // Sucesso: o roteador leva ao Início.
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } on Object {
+      if (mounted) setState(() => _error = const UnknownApiException().message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
@@ -67,22 +96,29 @@ class _LoginScreenState extends State<LoginScreen> {
     final colors = context.careSyncColors;
     final textTheme = Theme.of(context).textTheme;
 
-    TextStyle? style(double size, double lineHeight, FontWeight weight,
-            Color color) =>
-        textTheme.bodyLarge?.copyWith(
-          fontSize: size,
-          height: lineHeight / size,
-          fontWeight: weight,
-          letterSpacing: 0,
-          leadingDistribution: TextLeadingDistribution.even,
-          color: color,
-        );
+    TextStyle? style(
+      double size,
+      double lineHeight,
+      FontWeight weight,
+      Color color,
+    ) => textTheme.bodyLarge?.copyWith(
+      fontSize: size,
+      height: lineHeight / size,
+      fontWeight: weight,
+      letterSpacing: 0,
+      leadingDistribution: TextLeadingDistribution.even,
+      color: color,
+    );
 
     // `text-3xl font-semibold text-foreground` (30px / 36px).
     final titleStyle = style(30, 36, FontWeight.w600, colors.foreground);
     // Texto base herdado do body: 16px / 24px (`line-height: 1.5`).
-    final subtitleStyle =
-        style(16, 24, FontWeight.w400, colors.mutedForeground);
+    final subtitleStyle = style(
+      16,
+      24,
+      FontWeight.w400,
+      colors.mutedForeground,
+    );
     // `text-sm` (14px / 20px), peso herdado (400).
     final forgotStyle = style(14, 20, FontWeight.w400, colors.primary);
     final linkStyle = style(16, 24, FontWeight.w500, colors.primary);
@@ -138,7 +174,15 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
           const SizedBox(height: 40),
-          AppButton(label: 'Entrar', onPressed: _handleSubmit),
+          if (_error != null) ...[
+            AuthErrorBanner(message: _error!),
+            const SizedBox(height: 16),
+          ],
+          AppButton(
+            label: _loading ? 'Entrando...' : 'Entrar',
+            loading: _loading,
+            onPressed: _handleSubmit,
+          ),
           // `space-y-4` do botão + `mt-4` do rodapé.
           const SizedBox(height: 32),
           Wrap(
@@ -149,7 +193,9 @@ class _LoginScreenState extends State<LoginScreen> {
               AppTextLink(
                 label: 'Criar conta',
                 style: linkStyle,
-                onPressed: () => context.go(RoutePaths.signup),
+                onPressed: _loading
+                    ? null
+                    : () => context.go(RoutePaths.signup),
               ),
             ],
           ),

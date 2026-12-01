@@ -19,7 +19,7 @@ import '../domain/relatorio.dart';
 /// implementação HTTP quando a API Django existir.
 final relatorioRepositoriesProvider =
     Provider<PacienteScoped<RelatorioRepository>>(
-      (ref) => PacienteScoped((_) => InMemoryRelatorioRepository()),
+      (ref) => accountScopedStore(ref, (_) => InMemoryRelatorioRepository()),
     );
 
 /// Relatórios da pessoa cuidada ativa.

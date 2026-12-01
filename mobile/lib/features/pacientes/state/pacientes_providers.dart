@@ -4,10 +4,13 @@ import '../../../core/session/current_user.dart';
 import '../data/paciente_repository.dart';
 import '../domain/paciente.dart';
 
-/// Repositório das pessoas cuidadas. Trocar pela implementação HTTP quando
-/// a API Django existir.
+/// Repositório das pessoas cuidadas da conta logada (em memória, com as
+/// pessoas de demonstração). Trocar pela implementação HTTP
+/// (`/care-recipients/`) na integração das features.
 final pacienteRepositoryProvider = Provider<PacienteRepository>(
-  (ref) => InMemoryPacienteRepository(),
+  (ref) => InMemoryPacienteRepository.forAccount(
+    ref.watch(sessionAccountIdProvider) ?? '',
+  ),
 );
 
 /// Pessoas cuidadas da conta atual, na ordem do vínculo.
@@ -62,8 +65,13 @@ final pacienteAtivoIdProvider = NotifierProvider<PacienteAtivoNotifier, String>(
 );
 
 class PacienteAtivoNotifier extends Notifier<String> {
+  /// A seleção é preferência local e da conta: trocar de conta volta à
+  /// pessoa inicial.
   @override
-  String build() => ref.watch(pacienteInicialIdProvider);
+  String build() {
+    ref.watch(sessionAccountIdProvider);
+    return ref.watch(pacienteInicialIdProvider);
+  }
 
   void select(String pacienteId) => state = pacienteId;
 }

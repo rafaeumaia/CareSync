@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/router/route_paths.dart';
+import '../../../core/session/current_user.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -70,8 +71,10 @@ class DashboardScreen extends ConsumerWidget {
                         ),
                       ),
                       AppHeader(
-                        userName: summary.userName,
-                        notificationCount: summary.notificationCount,
+                        userName: ref.watch(currentUserProvider).name,
+                        notificationCount: ref
+                            .watch(currentUserProvider)
+                            .notificationCount,
                         onAvatarTap: () => context.push(RoutePaths.perfil),
                       ),
                     ],

@@ -1,7 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/auth/domain/auth_state.dart';
+import '../../features/auth/state/auth_providers.dart';
+
 /// Tipo de perfil escolhido no cadastro (PROJECT_SPEC.md, seção 12 —
-/// `User.tipo`), na ordem do protótipo (`SignupScreen.tsx`).
+/// `User.tipo`), na ordem do protótipo (`SignupScreen.tsx`). Os nomes são os
+/// valores de `user_type` da API.
 enum TipoUsuario { profissional, familiar, responsavel }
 
 /// Conta do usuário logado (PROJECT_SPEC.md, seção 12 — `User`): quem usa o
@@ -13,29 +17,56 @@ class CurrentUser {
     required this.name,
     required this.email,
     required this.tipo,
-    required this.notificationCount,
+    this.phone = '',
+    this.notificationCount = 0,
   });
+
+  /// A conta de `GET /auth/me/`. `user_type` vazio (ex.: conta criada pelo
+  /// admin) vira [TipoUsuario.familiar], só como padrão de exibição.
+  factory CurrentUser.fromJson(Map<String, dynamic> json) => CurrentUser(
+    id: json['id'] as String,
+    name: json['full_name'] as String? ?? '',
+    email: json['email'] as String? ?? '',
+    phone: json['phone'] as String? ?? '',
+    tipo:
+        TipoUsuario.values.asNameMap()[json['user_type']] ??
+        TipoUsuario.familiar,
+  );
+
+  /// Sem sessão. Nunca aparece nas telas privadas (o roteador leva ao
+  /// login); serve de valor neutro para os providers.
+  static const signedOut = CurrentUser(
+    id: '',
+    name: '',
+    email: '',
+    tipo: TipoUsuario.familiar,
+  );
 
   final String id;
   final String name;
   final String email;
   final TipoUsuario tipo;
+
+  /// Só dígitos (DDD + número); vazio se não informado.
+  final String phone;
+
+  /// Ainda não há notificações na API: sempre 0 (sino sem indicador).
   final int notificationCount;
 }
 
-/// Usuário logado. Enquanto não há autenticação real (API Django), usa o
-/// nome e as notificações do protótipo, passados ao `Header` de cada tela
-/// (`userName="Gustavo Werneck"`, `notificationCount={3}`); id, e-mail e
-/// tipo são fictícios.
-final currentUserProvider = Provider<CurrentUser>(
-  (ref) => const CurrentUser(
-    id: 'usuario-1',
-    name: 'Gustavo Werneck',
-    email: 'gustavo.werneck@exemplo.com',
-    tipo: TipoUsuario.familiar,
-    notificationCount: 3,
-  ),
-);
+/// Usuário logado (da sessão real; [CurrentUser.signedOut] sem sessão).
+final currentUserProvider = Provider<CurrentUser>((ref) {
+  final state = ref.watch(authControllerProvider);
+  return state is Authenticated ? state.user : CurrentUser.signedOut;
+});
+
+/// Id da conta logada (`null` sem sessão). Os dados guardados em memória
+/// (pessoas cuidadas e as features ainda não ligadas à API) dependem dele:
+/// trocar de conta descarta tudo o que era da conta anterior.
+final sessionAccountIdProvider = Provider<String?>((ref) {
+  final state = ref.watch(authControllerProvider);
+  return state is Authenticated ? state.user.id : null;
+});
 
 /// Data de hoje (sem horário), sobrescrevível em testes.
 final currentDateProvider = Provider<DateTime>((ref) {

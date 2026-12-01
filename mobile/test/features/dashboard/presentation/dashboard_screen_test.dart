@@ -13,55 +13,65 @@ import 'package:caresync/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:caresync/features/dashboard/presentation/widgets/dashboard_widgets.dart';
 import 'package:caresync/features/dashboard/state/dashboard_providers.dart';
 
+import '../../../helpers/fake_session.dart';
+
 Widget _stub(String name) => Scaffold(body: Center(child: Text('$name stub')));
 
 GoRouter _buildRouter() => GoRouter(
-      initialLocation: RoutePaths.dashboard,
-      routes: [
-        StatefulShellRoute.indexedStack(
-          builder: (context, state, shell) =>
-              BottomNavShell(navigationShell: shell),
-          branches: [
-            StatefulShellBranch(routes: [
-              GoRoute(
-                path: RoutePaths.dashboard,
-                builder: (context, state) => const DashboardScreen(),
-              ),
-            ]),
-            StatefulShellBranch(routes: [
-              GoRoute(
-                path: RoutePaths.consultas,
-                builder: (context, state) => _stub('Consultas'),
-              ),
-            ]),
-            StatefulShellBranch(routes: [
-              GoRoute(
-                path: RoutePaths.indicadores,
-                builder: (context, state) => _stub('Indicadores'),
-              ),
-            ]),
-            StatefulShellBranch(routes: [
-              GoRoute(
-                path: RoutePaths.relatorios,
-                builder: (context, state) => _stub('Relatórios'),
-              ),
-            ]),
+  initialLocation: RoutePaths.dashboard,
+  routes: [
+    StatefulShellRoute.indexedStack(
+      builder: (context, state, shell) =>
+          BottomNavShell(navigationShell: shell),
+      branches: [
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: RoutePaths.dashboard,
+              builder: (context, state) => const DashboardScreen(),
+            ),
           ],
         ),
-        GoRoute(
-          path: RoutePaths.medicacoes,
-          builder: (context, state) => _stub('Medicações'),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: RoutePaths.consultas,
+              builder: (context, state) => _stub('Consultas'),
+            ),
+          ],
         ),
-        GoRoute(
-          path: RoutePaths.alimentacao,
-          builder: (context, state) => _stub('Alimentação'),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: RoutePaths.indicadores,
+              builder: (context, state) => _stub('Indicadores'),
+            ),
+          ],
         ),
-        GoRoute(
-          path: RoutePaths.perfil,
-          builder: (context, state) => _stub('Perfil'),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: RoutePaths.relatorios,
+              builder: (context, state) => _stub('Relatórios'),
+            ),
+          ],
         ),
       ],
-    );
+    ),
+    GoRoute(
+      path: RoutePaths.medicacoes,
+      builder: (context, state) => _stub('Medicações'),
+    ),
+    GoRoute(
+      path: RoutePaths.alimentacao,
+      builder: (context, state) => _stub('Alimentação'),
+    ),
+    GoRoute(
+      path: RoutePaths.perfil,
+      builder: (context, state) => _stub('Perfil'),
+    ),
+  ],
+);
 
 Future<void> _pumpDashboard(
   WidgetTester tester, {
@@ -73,6 +83,7 @@ Future<void> _pumpDashboard(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        signedIn(),
         todayProvider.overrideWithValue(DateTime(2025, 10, 27)),
       ],
       child: MaterialApp.router(
@@ -92,8 +103,9 @@ Future<void> _tapAndSettle(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
-  testWidgets('Mostra header, data, cards, tarefas e ações do protótipo',
-      (tester) async {
+  testWidgets('Mostra header, data, cards, tarefas e ações do protótipo', (
+    tester,
+  ) async {
     await _pumpDashboard(tester);
 
     for (final text in [
@@ -147,8 +159,9 @@ void main() {
     expect(labelColor('Agenda'), colors.mutedForeground);
   });
 
-  testWidgets('BottomNav alterna entre as abas e volta ao Início',
-      (tester) async {
+  testWidgets('BottomNav alterna entre as abas e volta ao Início', (
+    tester,
+  ) async {
     await _pumpDashboard(tester);
     final nav = find.byType(AppBottomNav);
 
@@ -157,8 +170,7 @@ void main() {
       ('Saúde', 'Indicadores stub'),
       ('Relatórios', 'Relatórios stub'),
     ]) {
-      await tester
-          .tap(find.descendant(of: nav, matching: find.text(label)));
+      await tester.tap(find.descendant(of: nav, matching: find.text(label)));
       await tester.pumpAndSettle();
       expect(find.text(stub), findsOneWidget, reason: label);
     }
@@ -181,8 +193,9 @@ void main() {
     });
   }
 
-  testWidgets('Ação rápida "Relatórios" navega para Relatórios',
-      (tester) async {
+  testWidgets('Ação rápida "Relatórios" navega para Relatórios', (
+    tester,
+  ) async {
     await _pumpDashboard(tester);
     final quickAction = find
         .ancestor(
@@ -194,8 +207,9 @@ void main() {
     expect(find.text('Relatórios stub'), findsOneWidget);
   });
 
-  testWidgets('Avatar navega para o Perfil e voltar retorna ao Início',
-      (tester) async {
+  testWidgets('Avatar navega para o Perfil e voltar retorna ao Início', (
+    tester,
+  ) async {
     await _pumpDashboard(tester);
 
     await tester.tap(find.byKey(const ValueKey('header-avatar')));
@@ -216,8 +230,9 @@ void main() {
     expect(find.text('Consultas stub'), findsOneWidget);
   });
 
-  testWidgets('Tela pequena: sem overflow e com rolagem até o fim',
-      (tester) async {
+  testWidgets('Tela pequena: sem overflow e com rolagem até o fim', (
+    tester,
+  ) async {
     await _pumpDashboard(tester, size: const Size(320, 568));
     expect(tester.takeException(), isNull);
 
@@ -230,8 +245,10 @@ void main() {
     expect(initialsOf('Gustavo Werneck'), 'GW');
     expect(initialsOf('Ana'), 'A');
     expect(initialsOf('maria da silva'), 'MS');
-    expect(formatWeekdayDayMonth(DateTime(2025, 10, 27)),
-        'Segunda-feira, 27 de Outubro');
+    expect(
+      formatWeekdayDayMonth(DateTime(2025, 10, 27)),
+      'Segunda-feira, 27 de Outubro',
+    );
     expect(formatWeekdayDayMonth(DateTime(2026, 3, 1)), 'Domingo, 1 de Março');
   });
 }

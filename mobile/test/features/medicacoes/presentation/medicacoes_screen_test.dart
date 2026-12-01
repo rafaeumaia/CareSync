@@ -22,6 +22,8 @@ import 'package:caresync/main.dart';
 
 import '../../../helpers/fake_notification_gateway.dart';
 
+import '../../../helpers/fake_session.dart';
+
 Widget _stub(String name) => Scaffold(body: Center(child: Text('$name stub')));
 
 /// Abre a tela e devolve o gateway falso de notificações usado por ela.
@@ -37,7 +39,7 @@ Future<FakeNotificationGateway> _pumpMedicacoes(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [
+      overrides: [signedIn(), 
         localNotificationGatewayProvider.overrideWithValue(gateway),
         if (repository != null)
           medicacaoRepositoryProvider.overrideWithValue(repository),
@@ -416,7 +418,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(const ProviderScope(child: CareSyncApp()));
+    await tester.pumpWidget(ProviderScope(overrides: [signedIn()], child: const CareSyncApp()));
     final container = ProviderScope.containerOf(
       tester.element(find.byType(CareSyncApp)),
     );

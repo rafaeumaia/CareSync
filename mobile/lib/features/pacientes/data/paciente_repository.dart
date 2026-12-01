@@ -84,6 +84,25 @@ class InMemoryPacienteRepository implements PacienteRepository {
              ],
        ];
 
+  /// As pessoas de demonstração (Maria e José) vinculadas à conta
+  /// [userId]. Enquanto as features não usam a API, toda conta logada as
+  /// recebe, num armazenamento só dela.
+  factory InMemoryPacienteRepository.forAccount(String userId) =>
+      InMemoryPacienteRepository(
+        vinculos: [
+          VinculoCuidado(
+            userId: userId,
+            pacienteId: PacientesMock.mariaId,
+            papel: PapelCuidado.familiar,
+          ),
+          VinculoCuidado(
+            userId: userId,
+            pacienteId: PacientesMock.joseId,
+            papel: PapelCuidado.familiar,
+          ),
+        ],
+      );
+
   final Map<String, Paciente> _pacientes;
   final List<VinculoCuidado> _vinculos;
   var _nextId = 1;

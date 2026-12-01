@@ -30,6 +30,8 @@ import 'package:caresync/main.dart';
 
 import '../../../helpers/fake_pdf.dart';
 
+import '../../../helpers/fake_session.dart';
+
 /// Quinta-feira, 22/10/2026, 10:00.
 final _today = DateTime(2026, 10, 22);
 final _now = DateTime(2026, 10, 22, 10);
@@ -46,7 +48,7 @@ Future<ProviderContainer> _pumpIndicadores(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [
+      overrides: [signedIn(), 
         currentDateProvider.overrideWithValue(_today),
         clockProvider.overrideWithValue(() => _now),
         indicadoresRepositoryProvider.overrideWithValue(
@@ -661,7 +663,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(const ProviderScope(child: CareSyncApp()));
+    await tester.pumpWidget(ProviderScope(overrides: [signedIn()], child: const CareSyncApp()));
     final container = ProviderScope.containerOf(
       tester.element(find.byType(CareSyncApp)),
     );

@@ -23,6 +23,8 @@ import 'package:caresync/main.dart';
 
 import '../../../helpers/fake_notification_gateway.dart';
 
+import '../../../helpers/fake_session.dart';
+
 final _today = DateTime(2026, 11, 30);
 
 class _FakeDialer implements PhoneDialer {
@@ -49,7 +51,7 @@ Future<(_FakeDialer, ProviderContainer)> _pump(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [
+      overrides: [signedIn(), 
         currentDateProvider.overrideWithValue(_today),
         phoneDialerProvider.overrideWithValue(dialer),
       ],
@@ -348,7 +350,7 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
+        overrides: [signedIn(), 
           localNotificationGatewayProvider.overrideWithValue(
             FakeNotificationGateway(),
           ),

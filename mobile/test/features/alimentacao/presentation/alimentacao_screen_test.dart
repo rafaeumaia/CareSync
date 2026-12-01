@@ -19,6 +19,8 @@ import 'package:caresync/features/alimentacao/state/alimentacao_providers.dart';
 import 'package:caresync/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:caresync/main.dart';
 
+import '../../../helpers/fake_session.dart';
+
 Widget _stub(String name) => Scaffold(body: Center(child: Text('$name stub')));
 
 Future<void> _pumpAlimentacao(
@@ -396,7 +398,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(const ProviderScope(child: CareSyncApp()));
+    await tester.pumpWidget(ProviderScope(overrides: [signedIn()], child: const CareSyncApp()));
     final container = ProviderScope.containerOf(
       tester.element(find.byType(CareSyncApp)),
     );

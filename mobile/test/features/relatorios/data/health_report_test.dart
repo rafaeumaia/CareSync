@@ -23,6 +23,7 @@ import 'package:caresync/features/relatorios/domain/relatorio.dart';
 import 'package:caresync/features/relatorios/state/relatorios_providers.dart';
 
 import '../../../helpers/fake_pdf.dart';
+import '../../../helpers/fake_session.dart';
 
 final _now = DateTime(2026, 11, 10, 14, 5);
 final _today = DateTime(2026, 11, 10);
@@ -507,6 +508,7 @@ void main() {
     test('Notifier: gerar adiciona à lista com os dados reais', () async {
       final container = ProviderContainer(
         overrides: [
+          signedIn(),
           clockProvider.overrideWithValue(() => _now),
           healthReportDataSourceProvider.overrideWithValue(_dataSource()),
         ],

@@ -1,22 +1,32 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:caresync/core/router/route_paths.dart';
 import 'package:caresync/features/auth/presentation/splash_screen.dart';
 
+import '../../../helpers/fake_session.dart';
+
 void main() {
-  testWidgets('Splash mostra o logo, o título e o slogan do protótipo',
-      (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: SplashScreen()));
+  testWidgets('Splash mostra o logo, o título e o slogan do protótipo', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [signedOut],
+        child: const MaterialApp(home: SplashScreen()),
+      ),
+    );
     await tester.pump();
 
     expect(find.text('CareSync'), findsOneWidget);
     expect(find.text('Cuidar com organização'), findsOneWidget);
   });
 
-  testWidgets('Splash navega automaticamente para /onboarding após 2s',
-      (tester) async {
+  testWidgets('Splash navega automaticamente para /onboarding após 2s', (
+    tester,
+  ) async {
     final router = GoRouter(
       initialLocation: RoutePaths.splash,
       routes: [
@@ -32,7 +42,12 @@ void main() {
       ],
     );
 
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [signedOut],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
 
     expect(find.text('CareSync'), findsOneWidget);
 
@@ -48,9 +63,15 @@ void main() {
     expect(find.text('CareSync'), findsNothing);
   });
 
-  testWidgets('Timer de navegação não dispara erro se a tela for descartada',
-      (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: SplashScreen()));
+  testWidgets('Timer de navegação não dispara erro se a tela for descartada', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [signedOut],
+        child: const MaterialApp(home: SplashScreen()),
+      ),
+    );
     await tester.pump(const Duration(milliseconds: 500));
 
     await tester.pumpWidget(const SizedBox.shrink());

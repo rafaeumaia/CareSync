@@ -17,6 +17,8 @@ import 'package:caresync/main.dart';
 
 import '../../../helpers/fake_notification_gateway.dart';
 
+import '../../../helpers/fake_session.dart';
+
 final _today = DateTime(2026, 11, 30);
 
 Future<void> _pumpApp(
@@ -28,7 +30,7 @@ Future<void> _pumpApp(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [
+      overrides: [signedIn(), 
         localNotificationGatewayProvider.overrideWithValue(
           FakeNotificationGateway(),
         ),
@@ -202,7 +204,7 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
+          overrides: [signedIn(), 
             currentDateProvider.overrideWithValue(_today),
             todayProvider.overrideWithValue(_today),
           ],

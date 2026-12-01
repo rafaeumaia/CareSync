@@ -9,11 +9,17 @@ import 'package:caresync/features/auth/presentation/onboarding_screen.dart';
 import 'package:caresync/features/consultas/presentation/consultas_screen.dart';
 import 'package:caresync/features/dashboard/presentation/dashboard_screen.dart';
 
+import 'package:caresync/features/auth/state/auth_providers.dart';
+
+import 'helpers/fake_auth_repository.dart';
+import 'helpers/fake_session.dart';
+
 void main() {
-  testWidgets('App inicia na Splash e aplica o tema do CareSync',
-      (WidgetTester tester) async {
+  testWidgets('App inicia na Splash e aplica o tema do CareSync', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(
-      const ProviderScope(child: CareSyncApp()),
+      ProviderScope(overrides: [signedOut], child: const CareSyncApp()),
     );
     // A Splash tem uma animação de pulso infinita (`repeat`), então usamos
     // `pump` com uma duração limitada em vez de `pumpAndSettle`.
@@ -27,10 +33,17 @@ void main() {
     expect(materialApp.title, 'CareSync');
   });
 
-  testWidgets('Fluxo real do app: Splash -> Onboarding -> Login',
-      (WidgetTester tester) async {
+  testWidgets('Fluxo real do app: Splash -> Onboarding -> Login -> Início', (
+    WidgetTester tester,
+  ) async {
+    // Sessão real (controlador do app) sobre uma API falsa: sem sessão
+    // salva, o login entra com a conta de teste.
+    final auth = FakeAuthRepository();
     await tester.pumpWidget(
-      const ProviderScope(child: CareSyncApp()),
+      ProviderScope(
+        overrides: [authRepositoryProvider.overrideWithValue(auth)],
+        child: const CareSyncApp(),
+      ),
     );
     await tester.pump(const Duration(milliseconds: 2100));
     await tester.pumpAndSettle();
@@ -56,6 +69,7 @@ void main() {
 
     expect(find.byType(DashboardScreen), findsOneWidget);
     expect(find.text('Olá, Gustavo Werneck 👋'), findsOneWidget);
+    expect(auth.logins.single.email, 'ana@exemplo.com');
 
     await tester.tap(find.text('Agenda'));
     await tester.pumpAndSettle();
@@ -63,8 +77,9 @@ void main() {
     expect(find.text('Próximas'), findsOneWidget);
   });
 
-  testWidgets('RoutePaths.splash é a rota inicial esperada',
-      (WidgetTester tester) async {
+  testWidgets('RoutePaths.splash é a rota inicial esperada', (
+    WidgetTester tester,
+  ) async {
     expect(RoutePaths.splash, '/splash');
   });
 }

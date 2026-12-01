@@ -28,6 +28,8 @@ import 'package:caresync/main.dart';
 import '../../../helpers/fake_notification_gateway.dart';
 import '../../../helpers/fake_pdf.dart';
 
+import '../../../helpers/fake_session.dart';
+
 final _today = DateTime(2026, 11, 10);
 final _now = DateTime(2026, 11, 10, 14, 5);
 
@@ -49,7 +51,7 @@ Future<(FakePdfExporter, ProviderContainer)> _pump(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [
+      overrides: [signedIn(), 
         pdfFileExporterProvider.overrideWithValue(exporter),
         pdfPageViewBuilderProvider.overrideWithValue(fakePdfPageView),
         clockProvider.overrideWithValue(() => _now),
@@ -456,7 +458,7 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
+        overrides: [signedIn(), 
           localNotificationGatewayProvider.overrideWithValue(
             FakeNotificationGateway(),
           ),
