@@ -242,63 +242,65 @@ void main() {
     await _waitToasts(tester);
   });
 
-  testWidgets('FAB abre "Adicionar Refeição"; Adicionar fecha e mostra toast', (
-    tester,
-  ) async {
-    await _pumpAlimentacao(tester);
+  testWidgets(
+    'FAB abre "Adicionar Refeição"; Adicionar registra e mostra toast',
+    (tester) async {
+      await _pumpAlimentacao(tester);
 
-    await tester.tap(find.bySemanticsLabel('Adicionar refeição'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Adicionar refeição'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Adicionar Refeição'), findsOneWidget);
-    for (final text in [
-      'Nome da refeição',
-      'Ex: Lanche da tarde',
-      'Horário',
-      '--:--',
-      'Descrição',
-      'O que foi consumido...',
-      'Adicionar',
-    ]) {
-      expect(find.text(text), findsOneWidget, reason: text);
-    }
+      expect(find.text('Adicionar Refeição'), findsOneWidget);
+      for (final text in [
+        'Nome da refeição',
+        'Ex: Lanche da tarde',
+        'Horário',
+        '--:--',
+        'Descrição',
+        'O que foi consumido...',
+        'Adicionar',
+      ]) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
 
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Ex: Lanche da tarde'),
-      'Ceia',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextField, 'O que foi consumido...'),
-      'Chá + torrada',
-    );
-    await tester.tap(find.text('--:--'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('OK'));
-    await tester.pumpAndSettle();
-    expect(find.text('--:--'), findsNothing);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Ex: Lanche da tarde'),
+        'Ceia',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'O que foi consumido...'),
+        'Chá + torrada',
+      );
+      await tester.tap(find.text('--:--'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.text('--:--'), findsNothing);
 
-    await tester.tap(find.text('Adicionar'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Adicionar'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Adicionar Refeição'), findsNothing);
-    expect(find.text('Refeição adicionada!'), findsOneWidget);
-    // Como no protótipo, a refeição não entra na lista.
-    expect(find.text('Ceia'), findsNothing);
-    expect(find.byType(RefeicaoItem), findsNWidgets(4));
+      expect(find.text('Adicionar Refeição'), findsNothing);
+      expect(find.text('Refeição adicionada!'), findsOneWidget);
+      // A refeição entra em "Refeições do Dia", depois das planejadas.
+      expect(find.text('Ceia'), findsOneWidget);
+      expect(find.text('Chá + torrada'), findsOneWidget);
+      expect(find.byType(RefeicaoItem), findsNWidgets(5));
 
-    // O formulário começa vazio a cada abertura.
-    await tester.tap(find.bySemanticsLabel('Adicionar refeição'));
-    await tester.pumpAndSettle();
-    expect(find.text('Ceia'), findsNothing);
-    expect(find.text('--:--'), findsOneWidget);
+      // O formulário começa vazio a cada abertura.
+      await tester.tap(find.bySemanticsLabel('Adicionar refeição'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, 'Ceia'), findsNothing);
+      expect(find.text('--:--'), findsOneWidget);
 
-    // Fechar pelo X não mostra toast.
-    await tester.tap(find.bySemanticsLabel('Fechar'));
-    await tester.pumpAndSettle();
-    expect(find.text('Adicionar Refeição'), findsNothing);
-    await _waitToasts(tester);
-    expect(find.text('Refeição adicionada!'), findsNothing);
-  });
+      // Fechar pelo X não mostra toast.
+      await tester.tap(find.bySemanticsLabel('Fechar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Adicionar Refeição'), findsNothing);
+      await _waitToasts(tester);
+      expect(find.text('Refeição adicionada!'), findsNothing);
+    },
+  );
 
   testWidgets('Voltar leva ao Início; BottomNav sem aba ativa leva às abas', (
     tester,

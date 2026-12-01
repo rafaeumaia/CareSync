@@ -14,6 +14,7 @@ import '../../domain/hidratacao.dart';
 import '../../domain/planejamento_semanal.dart';
 import '../../domain/recomendacao.dart';
 import '../../domain/refeicao.dart';
+import '../../domain/refeicao_avulsa.dart';
 
 TextStyle _small(Color color) =>
     AppTypography.inter(size: 14, lineHeight: 20, color: color);
@@ -25,10 +26,15 @@ class RefeicoesDoDiaCard extends StatelessWidget {
     super.key,
     required this.refeicoes,
     required this.onConfirm,
+    this.avulsas = const [],
   });
 
   final List<Refeicao> refeicoes;
   final ValueChanged<Refeicao> onConfirm;
+
+  /// Refeições de hoje registradas em "Adicionar Refeição", depois das
+  /// planejadas.
+  final List<RefeicaoAvulsa> avulsas;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +44,7 @@ class RefeicoesDoDiaCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (refeicoes.isEmpty)
+          if (refeicoes.isEmpty && avulsas.isEmpty)
             Text(
               'Nenhuma refeição cadastrada.',
               style: _small(context.careSyncColors.mutedForeground),
@@ -49,6 +55,13 @@ class RefeicoesDoDiaCard extends StatelessWidget {
               key: ValueKey('refeicao-${refeicoes[i].id}'),
               refeicao: refeicoes[i],
               onConfirm: () => onConfirm(refeicoes[i]),
+            ),
+          ],
+          for (var i = 0; i < avulsas.length; i++) ...[
+            if (refeicoes.isNotEmpty || i > 0) const SizedBox(height: 12),
+            RefeicaoItem.avulsa(
+              key: ValueKey('refeicao-avulsa-${avulsas[i].id}'),
+              refeicao: avulsas[i],
             ),
           ],
         ],
@@ -67,14 +80,35 @@ class RefeicoesDoDiaCard extends StatelessWidget {
 ///   (`mb-1`) o horário (14px, `muted-foreground`) e, 4px abaixo, a
 ///   descrição (14px).
 class RefeicaoItem extends StatelessWidget {
-  const RefeicaoItem({
+  RefeicaoItem({
     super.key,
-    required this.refeicao,
-    required this.onConfirm,
-  });
+    required Refeicao refeicao,
+    required VoidCallback this.onConfirm,
+  }) : id = refeicao.id,
+       name = refeicao.name,
+       time = refeicao.time,
+       description = refeicao.description,
+       icon = iconFor(refeicao.tipo),
+       completed = refeicao.completed;
 
-  final Refeicao refeicao;
-  final VoidCallback onConfirm;
+  /// Refeição avulsa ("Adicionar Refeição"): já feita, no estilo de
+  /// confirmada e sem o botão de confirmar; sem tipo, o ícone de talheres.
+  RefeicaoItem.avulsa({super.key, required RefeicaoAvulsa refeicao})
+    : id = 'avulsa-${refeicao.id}',
+      name = refeicao.name,
+      time = refeicao.time,
+      description = refeicao.description,
+      icon = refeicao.tipo == null ? 'utensils' : iconFor(refeicao.tipo!),
+      completed = true,
+      onConfirm = null;
+
+  final String id;
+  final String name;
+  final String time;
+  final String description;
+  final String icon;
+  final bool completed;
+  final VoidCallback? onConfirm;
 
   static String iconFor(TipoRefeicao tipo) => switch (tipo) {
     TipoRefeicao.cafeDaManha => 'coffee',
@@ -86,7 +120,6 @@ class RefeicaoItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.careSyncColors;
-    final completed = refeicao.completed;
 
     return AnimatedContainer(
       // `transition-all` (150ms).
@@ -117,7 +150,7 @@ class RefeicaoItem extends StatelessWidget {
               shape: BoxShape.circle,
             ),
             child: LucideIcon(
-              iconFor(refeicao.tipo),
+              icon,
               size: 24,
               color: completed ? Colors.white : colors.warning,
             ),
@@ -132,7 +165,7 @@ class RefeicaoItem extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        refeicao.name,
+                        name,
                         style: AppTypography.inter(
                           size: 16,
                           lineHeight: 24,
@@ -154,17 +187,18 @@ class RefeicaoItem extends StatelessWidget {
                     ],
                   ],
                 ),
-                const SizedBox(height: 4),
-                Text(refeicao.time, style: _small(colors.mutedForeground)),
-                const SizedBox(height: 4),
-                Text(
-                  refeicao.description,
-                  style: _small(colors.cardForeground),
-                ),
-                if (!completed) ...[
+                if (time.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(time, style: _small(colors.mutedForeground)),
+                ],
+                if (description.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(description, style: _small(colors.cardForeground)),
+                ],
+                if (!completed && onConfirm != null) ...[
                   const SizedBox(height: 8),
                   AppButton(
-                    key: ValueKey('confirmar-refeicao-${refeicao.id}'),
+                    key: ValueKey('confirmar-refeicao-$id'),
                     label: 'Confirmar refeição',
                     variant: AppButtonVariant.outline,
                     color: colors.success,

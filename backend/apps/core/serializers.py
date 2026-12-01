@@ -1,3 +1,4 @@
+import datetime
 import re
 
 from rest_framework import serializers
@@ -57,4 +58,27 @@ def filter_date_range(queryset, params, field="date"):
         queryset = queryset.filter(**{f"{field}__gte": params["from"]})
     if "to" in params:
         queryset = queryset.filter(**{f"{field}__lte": params["to"]})
+    return queryset
+
+
+def filter_local_day_range(queryset, params, field, tz):
+    """Como [filter_date_range], para um campo de data e hora: os dias de
+    `date`/`from`/`to` são dias no fuso [tz] (o da pessoa cuidada), de
+    00:00 até antes de 00:00 do dia seguinte."""
+
+    def start_of(day):
+        return datetime.datetime.combine(day, datetime.time.min, tzinfo=tz)
+
+    one_day = datetime.timedelta(days=1)
+    if "date" in params:
+        queryset = queryset.filter(
+            **{
+                f"{field}__gte": start_of(params["date"]),
+                f"{field}__lt": start_of(params["date"] + one_day),
+            }
+        )
+    if "from" in params:
+        queryset = queryset.filter(**{f"{field}__gte": start_of(params["from"])})
+    if "to" in params:
+        queryset = queryset.filter(**{f"{field}__lt": start_of(params["to"] + one_day)})
     return queryset

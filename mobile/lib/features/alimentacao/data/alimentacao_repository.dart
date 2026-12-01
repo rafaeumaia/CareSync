@@ -2,6 +2,7 @@ import '../../pacientes/data/paciente_repository.dart';
 import '../domain/hidratacao.dart';
 import '../domain/planejamento_semanal.dart';
 import '../domain/refeicao.dart';
+import '../domain/refeicao_avulsa.dart';
 
 /// Contrato de acesso às refeições, à hidratação e ao planejamento semanal.
 ///
@@ -11,23 +12,46 @@ import '../domain/refeicao.dart';
 abstract interface class AlimentacaoRepository {
   Future<List<Refeicao>> fetchRefeicoes();
   Future<Refeicao> setRefeicaoCompleted(String id, {required bool completed});
+
+  /// Refeições avulsas de hoje (na API: `food-records` de hoje sem
+  /// `meal_plan_item`).
+  Future<List<RefeicaoAvulsa>> fetchRefeicoesAvulsas();
+
+  /// Registra uma refeição avulsa. Na API: `POST .../nutrition/food-records/`.
+  Future<RefeicaoAvulsa> addRefeicaoAvulsa(RefeicaoAvulsaDraft draft);
+
+  /// Registros de água de hoje e a meta.
   Future<Hidratacao> fetchHidratacao();
 
-  /// Registra [amountMl] de água e devolve a hidratação atualizada.
-  Future<Hidratacao> addAgua(int amountMl);
+  /// Registra [amountMl] de água e devolve o registro criado. Na API:
+  /// `POST .../nutrition/hydration/`.
+  Future<RegistroAgua> addAgua(int amountMl);
+
+  /// Remove um registro de água (ex.: "Desfazer"). Na API:
+  /// `DELETE .../nutrition/hydration/{id}/`.
+  Future<void> removeAgua(int registroId);
   Future<List<DiaPlanejamento>> fetchPlanejamentoSemanal();
 }
 
 /// Repositório em memória, iniciado com os dados fixos do protótipo
 /// (`AlimentacaoScreen.tsx`). Os dados duram enquanto o app estiver aberto.
 class InMemoryAlimentacaoRepository implements AlimentacaoRepository {
+  /// [aguaMl]: registros de água iniciais de hoje (um por item).
   InMemoryAlimentacaoRepository({
     List<Refeicao>? refeicoes,
-    Hidratacao? hidratacao,
+    List<int>? aguaMl,
+    this.goalMl = 2000,
     List<DiaPlanejamento>? planejamento,
+    DateTime Function()? clock,
   }) : _refeicoes = [...(refeicoes ?? seedRefeicoes)],
-       _hidratacao = hidratacao ?? seedHidratacao,
-       _planejamento = [...(planejamento ?? seedPlanejamento)];
+       _planejamento = [...(planejamento ?? seedPlanejamento)],
+       _clock = clock ?? DateTime.now {
+    for (final amount in aguaMl ?? seedAguaMl) {
+      _agua.add(
+        RegistroAgua(id: _nextId++, amountMl: amount, recordedAt: _clock()),
+      );
+    }
+  }
 
   /// Dados iniciais de cada pessoa cuidada fictícia: os do protótipo para a
   /// Maria, outros para o José e nenhum registro para pessoas novas (só a
@@ -38,12 +62,12 @@ class InMemoryAlimentacaoRepository implements AlimentacaoRepository {
     PacientesMock.mariaId => InMemoryAlimentacaoRepository(),
     PacientesMock.joseId => InMemoryAlimentacaoRepository(
       refeicoes: seedRefeicoesJose,
-      hidratacao: const Hidratacao(intakeMl: 600, goalMl: 2000),
+      aguaMl: const [300, 300],
       planejamento: seedPlanejamentoJose,
     ),
     _ => InMemoryAlimentacaoRepository(
       refeicoes: const [],
-      hidratacao: const Hidratacao(intakeMl: 0, goalMl: 2000),
+      aguaMl: const [],
       planejamento: [
         for (final d in const ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'])
           DiaPlanejamento(label: d, status: StatusDiaPlanejamento.incompleto),
@@ -123,7 +147,8 @@ class InMemoryAlimentacaoRepository implements AlimentacaoRepository {
     ),
   ];
 
-  static const seedHidratacao = Hidratacao(intakeMl: 1200, goalMl: 2000);
+  /// 1200 ml de água hoje, como no protótipo (`waterIntake` inicial).
+  static const seedAguaMl = [500, 400, 300];
 
   static const seedPlanejamento = [
     DiaPlanejamento(label: 'Seg', status: StatusDiaPlanejamento.completo),
@@ -136,8 +161,14 @@ class InMemoryAlimentacaoRepository implements AlimentacaoRepository {
   ];
 
   final List<Refeicao> _refeicoes;
-  Hidratacao _hidratacao;
+
+  /// Meta diária de água (na API: `daily_water_goal_ml` da pessoa).
+  final int goalMl;
+  final _agua = <RegistroAgua>[];
+  final _avulsas = <RefeicaoAvulsa>[];
   final List<DiaPlanejamento> _planejamento;
+  final DateTime Function() _clock;
+  int _nextId = 1;
 
   @override
   Future<List<Refeicao>> fetchRefeicoes() async =>
@@ -156,11 +187,44 @@ class InMemoryAlimentacaoRepository implements AlimentacaoRepository {
   }
 
   @override
-  Future<Hidratacao> fetchHidratacao() async => _hidratacao;
+  Future<List<RefeicaoAvulsa>> fetchRefeicoesAvulsas() async =>
+      List.unmodifiable(_avulsas);
 
   @override
-  Future<Hidratacao> addAgua(int amountMl) async =>
-      _hidratacao = _hidratacao.add(amountMl);
+  Future<RefeicaoAvulsa> addRefeicaoAvulsa(RefeicaoAvulsaDraft draft) async {
+    final refeicao = RefeicaoAvulsa(
+      id: _nextId++,
+      name: draft.name,
+      tipo: draft.tipo,
+      date: draft.date,
+      time: draft.time,
+      description: draft.description,
+    );
+    _avulsas.add(refeicao);
+    return refeicao;
+  }
+
+  @override
+  Future<Hidratacao> fetchHidratacao() async =>
+      Hidratacao.fromRegistros(goalMl: goalMl, registros: _agua);
+
+  @override
+  Future<RegistroAgua> addAgua(int amountMl) async {
+    if (amountMl <= 0) {
+      throw ArgumentError.value(amountMl, 'amountMl', 'deve ser positivo');
+    }
+    final registro = RegistroAgua(
+      id: _nextId++,
+      amountMl: amountMl,
+      recordedAt: _clock(),
+    );
+    _agua.add(registro);
+    return registro;
+  }
+
+  @override
+  Future<void> removeAgua(int registroId) async =>
+      _agua.removeWhere((r) => r.id == registroId);
 
   @override
   Future<List<DiaPlanejamento>> fetchPlanejamentoSemanal() async =>

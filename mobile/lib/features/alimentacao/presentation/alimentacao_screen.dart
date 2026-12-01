@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/router/route_paths.dart';
+import '../../../core/session/current_user.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/app_fab.dart';
@@ -11,6 +12,7 @@ import '../../../core/widgets/bottom_nav_shell.dart';
 import '../../../core/widgets/colored_back_header.dart';
 import '../../../core/widgets/sub_screen_layout.dart';
 import '../domain/refeicao.dart';
+import '../domain/refeicao_avulsa.dart';
 import '../state/alimentacao_providers.dart';
 import 'widgets/adicionar_refeicao_dialog.dart';
 import 'widgets/alimentacao_cards.dart';
@@ -22,9 +24,13 @@ import 'widgets/alimentacao_cards.dart';
 ///   um toast (no protótipo não há como desfazer);
 /// - "Hidratação": os botões somam água até a meta diária, com toast;
 /// - "Recomendações" e "Planejamento Semanal", com conteúdo fixo;
-/// - FAB verde (+) abre "Adicionar Refeição", que, como no protótipo, só
-///   mostra um toast;
+/// - FAB verde (+) abre "Adicionar Refeição";
 /// - BottomNav sem aba ativa.
+///
+/// Melhorias aprovadas além do protótipo: "Adicionar Refeição" registra de
+/// verdade uma refeição avulsa de hoje, que aparece em "Refeições do Dia";
+/// cada toque de água é um registro, e o toast tem "Desfazer", que remove
+/// exatamente aquele registro.
 ///
 /// Cores hardcoded (`#27AE60`, `#F2994A`, `#EB5757`, `#2F80ED`,
 /// `bg-white`) viram os tokens `success`, `warning`, `destructive`,
@@ -36,6 +42,7 @@ class AlimentacaoScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.careSyncColors;
     final refeicoes = ref.watch(refeicoesProvider).value;
+    final avulsas = ref.watch(refeicoesAvulsasProvider).value;
     final hidratacao = ref.watch(hidratacaoProvider).value;
     final planejamento = ref.watch(planejamentoSemanalProvider).value;
     final isTablet =
@@ -64,14 +71,31 @@ class AlimentacaoScreen extends ConsumerWidget {
     }
 
     Future<void> addAgua(int amountMl) async {
-      await ref.read(hidratacaoProvider.notifier).addAgua(amountMl);
+      final notifier = ref.read(hidratacaoProvider.notifier);
+      final added = await notifier.addAgua(amountMl);
+      if (!context.mounted) return;
+      showAppSuccessToast(
+        context,
+        '+${amountMl}ml de água registrado!',
+        actionLabel: 'Desfazer',
+        onAction: () =>
+            notifier.desfazerAgua(added.registro, from: added.repository),
+      );
+    }
+
+    Future<void> addRefeicao(RefeicaoAvulsaDraft draft) async {
+      await ref.read(refeicoesAvulsasProvider.notifier).add(draft);
       if (context.mounted) {
-        showAppSuccessToast(context, '+${amountMl}ml de água registrado!');
+        showAppSuccessToast(context, 'Refeição adicionada!');
       }
     }
 
     final items = <Widget>[
-      RefeicoesDoDiaCard(refeicoes: refeicoes ?? const [], onConfirm: confirm),
+      RefeicoesDoDiaCard(
+        refeicoes: refeicoes ?? const [],
+        avulsas: avulsas ?? const [],
+        onConfirm: confirm,
+      ),
       if (hidratacao != null)
         HidratacaoCard(hidratacao: hidratacao, onAdd: addAgua),
       const RecomendacoesCard(),
@@ -91,7 +115,8 @@ class AlimentacaoScreen extends ConsumerWidget {
         color: colors.success,
         onPressed: () => showAdicionarRefeicaoDialog(
           context: context,
-          onAdd: () => showAppSuccessToast(context, 'Refeição adicionada!'),
+          today: ref.read(currentDateProvider),
+          onAdd: addRefeicao,
         ),
       ),
       body: Padding(

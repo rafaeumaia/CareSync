@@ -6,6 +6,7 @@ import '../data/alimentacao_repository.dart';
 import '../domain/hidratacao.dart';
 import '../domain/planejamento_semanal.dart';
 import '../domain/refeicao.dart';
+import '../domain/refeicao_avulsa.dart';
 
 /// Alimentação de cada pessoa cuidada. Trocar pela implementação HTTP
 /// quando a API Django existir.
@@ -79,13 +80,51 @@ class HidratacaoNotifier extends AsyncNotifier<Hidratacao> {
   Future<Hidratacao> build() =>
       ref.watch(alimentacaoRepositoryProvider).fetchHidratacao();
 
-  /// Registra [amountMl] de água (`handleAddWater`); o total não passa da
-  /// meta.
-  Future<void> addAgua(int amountMl) async {
-    final updated = await ref
+  /// Registra [amountMl] de água (`handleAddWater`) e devolve o registro,
+  /// com o repositório da pessoa cuidada em que foi feito (para o
+  /// "Desfazer" apagar exatamente esse registro, nessa pessoa). O total
+  /// exibido não passa da meta.
+  Future<({RegistroAgua registro, AlimentacaoRepository repository})> addAgua(
+    int amountMl,
+  ) async {
+    final repository = ref.read(alimentacaoRepositoryProvider);
+    final registro = await repository.addAgua(amountMl);
+    state = AsyncData(await repository.fetchHidratacao());
+    return (registro: registro, repository: repository);
+  }
+
+  /// Desfaz um registro de água: remove só ele, e o total e o progresso
+  /// voltam ao valor anterior. Se a pessoa cuidada ativa mudou, remove na
+  /// pessoa de origem sem tocar na tela atual.
+  Future<void> desfazerAgua(
+    RegistroAgua registro, {
+    required AlimentacaoRepository from,
+  }) async {
+    await from.removeAgua(registro.id);
+    if (identical(from, ref.read(alimentacaoRepositoryProvider))) {
+      state = AsyncData(await from.fetchHidratacao());
+    }
+  }
+}
+
+/// Refeições avulsas de hoje ("Adicionar Refeição").
+final refeicoesAvulsasProvider =
+    AsyncNotifierProvider<RefeicoesAvulsasNotifier, List<RefeicaoAvulsa>>(
+      RefeicoesAvulsasNotifier.new,
+    );
+
+class RefeicoesAvulsasNotifier extends AsyncNotifier<List<RefeicaoAvulsa>> {
+  @override
+  Future<List<RefeicaoAvulsa>> build() =>
+      ref.watch(alimentacaoRepositoryProvider).fetchRefeicoesAvulsas();
+
+  /// Registra a refeição; ela aparece na hora em "Refeições do Dia".
+  Future<RefeicaoAvulsa> add(RefeicaoAvulsaDraft draft) async {
+    final refeicao = await ref
         .read(alimentacaoRepositoryProvider)
-        .addAgua(amountMl);
-    state = AsyncData(updated);
+        .addRefeicaoAvulsa(draft);
+    state = AsyncData([...?state.value, refeicao]);
+    return refeicao;
   }
 }
 

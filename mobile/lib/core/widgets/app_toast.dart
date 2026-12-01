@@ -20,8 +20,23 @@ import 'package:flutter_svg/flutter_svg.dart';
 ///
 /// O protótipo usa sempre o tema claro do sonner; aqui o toast segue o
 /// tema do app (no escuro, as cores "success" escuras do próprio sonner).
-void showAppSuccessToast(BuildContext context, String message) =>
-    _showToast(context, message, error: false);
+///
+/// Com [actionLabel] e [onAction], mostra à direita o botão de ação do
+/// sonner (`toast(..., { action })`, ex.: "Desfazer"): tocar chama
+/// [onAction] uma única vez e fecha o toast.
+void showAppSuccessToast(
+  BuildContext context,
+  String message, {
+  String? actionLabel,
+  VoidCallback? onAction,
+}) => _showToast(
+  context,
+  message,
+  error: false,
+  action: actionLabel == null || onAction == null
+      ? null
+      : (label: actionLabel, onPressed: onAction),
+);
 
 /// Mostra um toast de erro (`toast.error(...)` do sonner): mesmo
 /// comportamento do [showAppSuccessToast], com as cores e o ícone "error"
@@ -29,10 +44,17 @@ void showAppSuccessToast(BuildContext context, String message) =>
 void showAppErrorToast(BuildContext context, String message) =>
     _showToast(context, message, error: true);
 
-void _showToast(BuildContext context, String message, {required bool error}) {
+typedef _ToastAction = ({String label, VoidCallback onPressed});
+
+void _showToast(
+  BuildContext context,
+  String message, {
+  required bool error,
+  _ToastAction? action,
+}) {
   final overlay = Overlay.of(context, rootOverlay: true);
   final toaster = _toasters[overlay] ??= _ToasterController(overlay);
-  toaster.show(message, error: error);
+  toaster.show(message, error: error, action: action);
 }
 
 final _toasters = Expando<_ToasterController>();
@@ -99,11 +121,12 @@ abstract final class _Sonner {
       );
 
 class _ToastData {
-  _ToastData(this.id, this.message, {this.error = false});
+  _ToastData(this.id, this.message, {this.error = false, this.action});
 
   final int id;
   final String message;
   final bool error;
+  final _ToastAction? action;
   bool removed = false;
   bool swipedOut = false;
 }
@@ -118,8 +141,11 @@ class _ToasterController extends ChangeNotifier {
   /// Mais recente primeiro.
   final toasts = <_ToastData>[];
 
-  void show(String message, {bool error = false}) {
-    toasts.insert(0, _ToastData(_nextId++, message, error: error));
+  void show(String message, {bool error = false, _ToastAction? action}) {
+    toasts.insert(
+      0,
+      _ToastData(_nextId++, message, error: error, action: action),
+    );
     if (_entry == null) {
       _entry = OverlayEntry(builder: (_) => _ToasterView(controller: this));
       _overlay.insert(_entry!);
@@ -348,6 +374,22 @@ class _ToastState extends State<_Toast> {
             ),
           ),
         ),
+        if (widget.toast.action case final action?) ...[
+          const SizedBox(width: 6),
+          _ToastActionButton(
+            label: action.label,
+            background: colors.text,
+            foreground: colors.background,
+            // Só o toast da frente (o visível) aceita a ação.
+            onPressed: front && !removed
+                ? () {
+                    _timer?.cancel();
+                    action.onPressed();
+                    widget.onDismiss(false);
+                  }
+                : null,
+          ),
+        ],
       ],
     );
 
@@ -464,5 +506,56 @@ class _RenderMeasureSize extends RenderProxyBox {
     _last = size;
     final current = size;
     WidgetsBinding.instance.addPostFrameCallback((_) => onChange(current));
+  }
+}
+
+/// Botão de ação do toast (`[data-button]` do sonner): 24px de altura,
+/// padding horizontal de 8px, cantos de 4px e texto de 12px/500, com as
+/// cores do toast invertidas.
+class _ToastActionButton extends StatelessWidget {
+  const _ToastActionButton({
+    required this.label,
+    required this.background,
+    required this.foreground,
+    required this.onPressed,
+  });
+
+  final String label;
+  final Color background;
+  final Color foreground;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      enabled: onPressed != null,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onPressed,
+        child: Container(
+          height: 24,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              inherit: false,
+              fontSize: 12,
+              height: 1,
+              fontWeight: FontWeight.w500,
+              color: foreground,
+              letterSpacing: 0,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
