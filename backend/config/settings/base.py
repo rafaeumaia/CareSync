@@ -43,6 +43,7 @@ LOCAL_APPS = [
     "apps.health",
     "apps.nutrition",
     "apps.dashboard",
+    "apps.reports",
 ]
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
 
@@ -129,6 +130,10 @@ STORAGES = {
         "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
     },
 }
+
+# Relatórios: período máximo de um relatório, em dias. A geração do PDF é
+# síncrona (dentro da requisição); o limite evita requisições longas demais.
+REPORT_MAX_DAYS = env.int("REPORT_MAX_DAYS", default=366)
 
 # Django REST Framework -------------------------------------------------------
 #
