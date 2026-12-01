@@ -343,6 +343,17 @@ Modelagem preliminar (a refinar durante o design da API), inferida das telas e d
 - **Compartilhamento de relatórios e documentos continua pelo compartilhamento nativo do dispositivo** (folha de compartilhamento do sistema), inclusive com aplicativos externos como o WhatsApp.
 - **Não criar novamente o Chat sem autorização explícita** (ver `CLAUDE.md`).
 
+## 14. Pendências futuras (aprovadas, ainda não implementadas)
+
+Identificadas na etapa de pessoas cuidadas e vínculos do backend. Nenhuma deve ser implementada sem um pedido explícito.
+
+| Pendência | Prioridade | Observação |
+|---|---|---|
+| **Convites de novas contas** para cuidar de uma pessoa | **Alta — obrigatória antes da versão final** | Hoje um segundo cuidador só é vinculado pelo admin. Exige um modelo de convite (token, validade, papel e gestão oferecidos) e, de preferência, envio de e-mail. |
+| **Desarquivar** pessoa cuidada | Baixa | O arquivamento é a remoção normal; hoje não há como desfazer pela API. Endpoint restrito a quem gerencia. |
+| **Exclusão definitiva de conta** (LGPD) | Média | Fluxo próprio. Deve impedir que a exclusão de uma conta deixe pessoas cuidadas ativas sem gestor e tratar a exclusão definitiva de dados a pedido do titular. |
+| **Foto da pessoa cuidada** | Baixa | O protótipo mostra só as iniciais. Exige Pillow, armazenamento privado e endpoint de upload. |
+
 ---
 
 *Este documento reflete exclusivamente o que foi observado no protótipo Figma Make na data de sua geração. Qualquer funcionalidade adicional deve ser proposta e autorizada antes de ser incorporada ao escopo, conforme `CLAUDE.md`.*

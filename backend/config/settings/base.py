@@ -37,6 +37,7 @@ THIRD_PARTY_APPS = [
 LOCAL_APPS = [
     "apps.core",
     "apps.accounts",
+    "apps.care",
 ]
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
 
@@ -189,6 +190,8 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
     "SCHEMA_PATH_PREFIX": r"/api/v1",
     "COMPONENT_SPLIT_REQUEST": True,
+    # Tipo da conta (onboarding) e papel no vinculo tem os mesmos valores.
+    "ENUM_NAME_OVERRIDES": {"CareRoleEnum": "apps.care.models.CareRole.choices"},
 }
 
 # Logs -----------------------------------------------------------------------
