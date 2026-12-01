@@ -1,4 +1,3 @@
-import datetime
 import zoneinfo
 
 from django.db import IntegrityError, transaction
@@ -29,6 +28,7 @@ from .serializers import (
     MealPlanItemSerializer,
     NutritionTodaySerializer,
 )
+from .services import hydration_for_day, meals_for_day
 
 INVALID = OpenApiResponse(description="Dados ou filtros inválidos.")
 NOT_FOUND = OpenApiResponse(
@@ -315,43 +315,7 @@ class NutritionTodayView(CareRecipientScopedMixin, APIView):
     def get(self, request, *args, **kwargs):
         recipient = self.care_recipient
         today = recipient.today()
-        tz = zoneinfo.ZoneInfo(recipient.timezone)
-        start = datetime.datetime.combine(today, datetime.time.min, tzinfo=tz)
-
-        plan = list(MealPlanItem.objects.filter(care_recipient=recipient, is_active=True))
-        records = list(
-            FoodRecord.objects.filter(care_recipient=recipient, date=today).select_related(
-                "recorded_by"
-            )
-        )
-        by_item = {r.meal_plan_item_id: r for r in records if r.meal_plan_item_id}
-        plan_ids = {item.pk for item in plan}
-        meals = [
-            {
-                "plan_item": item,
-                "completed": item.pk in by_item,
-                "food_record": by_item.get(item.pk),
-            }
-            for item in plan
-        ]
-        others = [r for r in records if r.meal_plan_item_id not in plan_ids]
-
-        water = list(
-            HydrationRecord.objects.filter(
-                care_recipient=recipient,
-                recorded_at__gte=start,
-                recorded_at__lt=start + datetime.timedelta(days=1),
-            ).select_related("recorded_by")
-        )
-        goal = recipient.daily_water_goal_ml
-        consumed = sum(r.amount_ml for r in water)
-        hydration = {
-            "goal_ml": goal,
-            "consumed_ml": consumed,
-            "remaining_ml": max(goal - consumed, 0),
-            # Meio para cima, como o `.round()` do app (62,5% → 63%), até 100.
-            "progress_percent": min((consumed * 200 + goal) // (2 * goal), 100) if goal else 0,
-            "records": water,
-        }
+        meals, others = meals_for_day(recipient, today)
+        hydration = hydration_for_day(recipient, today)
         data = {"date": today, "meals": meals, "other_food_records": others, "hydration": hydration}
         return Response(NutritionTodaySerializer(data, context={"care_recipient": recipient}).data)

@@ -1,5 +1,3 @@
-import datetime
-
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -32,6 +30,7 @@ from .serializers import (
     TodaySerializer,
     schedule_weekday_error,
 )
+from .services import doses_for_day
 
 INVALID = OpenApiResponse(description="Dados ou filtros inválidos.")
 NOT_FOUND = OpenApiResponse(
@@ -201,47 +200,7 @@ class MedicationViewSet(CareRecipientScopedMixin, viewsets.ModelViewSet):
     @action(detail=False, methods=["get"])
     def today(self, request, *args, **kwargs):
         today = self.care_recipient.today()
-        medications = list(
-            Medication.objects.filter(care_recipient=self.care_recipient, is_active=True)
-            .prefetch_related("schedules")
-            .order_by("created_at", "id")
-        )
-        intakes = MedicationIntake.objects.filter(
-            medication__in=medications, date=today
-        ).select_related("recorded_by")
-        by_dose = {(i.medication_id, i.scheduled_time): i for i in intakes}
-
-        result = []
-        for medication in medications:
-            doses = []
-            schedules = list(medication.schedules.all())
-            for schedule in schedules:
-                if not schedule.applies_to(today):  # semanal em outro dia
-                    continue
-                intake = by_dose.pop((medication.pk, schedule.time), None)
-                doses.append({"schedule": schedule.pk, "time": schedule.time, "intake": intake})
-            if not schedules:  # ex.: "Quando necessário" sem horário fixo
-                intake = by_dose.pop((medication.pk, None), None)
-                doses.append({"schedule": None, "time": None, "intake": intake})
-            # Tomadas de hoje sem horário correspondente (horário removido ou
-            # dose sem horário registrada): continuam visíveis.
-            for (medication_id, time), intake in list(by_dose.items()):
-                if medication_id == medication.pk:
-                    doses.append({"schedule": intake.schedule_id, "time": time, "intake": intake})
-                    del by_dose[(medication_id, time)]
-            # Sem horário primeiro; depois por horário.
-            doses.sort(key=lambda d: (d["time"] is not None, d["time"] or datetime.time.min))
-            for dose in doses:
-                dose["taken"] = dose["intake"] is not None
-            result.append(
-                {
-                    "id": medication.pk,
-                    "name": medication.name,
-                    "dosage": medication.dosage,
-                    "frequency": medication.frequency,
-                    "doses": doses,
-                }
-            )
+        result = doses_for_day(self.care_recipient, today)
         return Response(TodaySerializer({"date": today, "medications": result}).data)
 
 

@@ -17,6 +17,7 @@ api_v1 = [
     path("care-recipients/", include("apps.medications.urls")),
     path("care-recipients/", include("apps.health.urls")),
     path("care-recipients/", include("apps.nutrition.urls")),
+    path("care-recipients/", include("apps.dashboard.urls")),
     path("me/", include(me_urlpatterns)),
 ]
 
