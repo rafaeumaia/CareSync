@@ -30,18 +30,24 @@ import '../../domain/indicador.dart';
 /// indicador a `${cor}15` (≈8%); 12px abaixo (`mb-3`), o nome (14px,
 /// `muted-foreground`); 4px abaixo (`mb-1`), o valor (24px/600 na cor do
 /// indicador) e a unidade (12px, `muted-foreground`). Sem medições, mostra
-/// "--".
+/// "--". Com [onTap], tocar no card abre os registros do indicador.
 class IndicatorCard extends StatelessWidget {
-  const IndicatorCard({super.key, required this.type, required this.latest});
+  const IndicatorCard({
+    super.key,
+    required this.type,
+    required this.latest,
+    this.onTap,
+  });
 
   final IndicatorType type;
   final IndicatorRecord? latest;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.careSyncColors;
     final style = indicatorStyle(context, type);
-    return AppCard(
+    final card = AppCard(
       padding: const EdgeInsets.all(16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -82,6 +88,16 @@ class IndicatorCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+    if (onTap == null) return card;
+    return Semantics(
+      button: true,
+      label: 'Ver registros de ${type.label}',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: card,
       ),
     );
   }

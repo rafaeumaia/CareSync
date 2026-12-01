@@ -454,17 +454,17 @@ void main() {
       expect(find.text('Informe a sistólica.'), findsOneWidget);
       expect(find.text('Informe a diastólica.'), findsOneWidget);
 
+      // Sem regra clínica entre os valores: 80/120 é registrado como
+      // informado.
       final fields = find.byType(TextField);
       await tester.enterText(fields.at(0), '80');
       await tester.enterText(fields.at(1), '120');
       await _pickNow(tester);
       await _submit(tester);
-      expect(
-        find.text('A diastólica deve ser menor que a sistólica.'),
-        findsOneWidget,
-      );
-      expect(find.text('Informe a sistólica.'), findsNothing);
-      expect(find.text('Adicionar Indicador'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('Adicionar Indicador'), findsNothing);
+      expect(_cardValue(tester, IndicatorType.pressure), '80/120');
+      await _waitToasts(tester);
     });
 
     Future<void> register(

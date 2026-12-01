@@ -21,6 +21,7 @@ import '../state/indicadores_providers.dart';
 import 'widgets/adicionar_indicador_dialog.dart';
 import 'widgets/indicator_card.dart';
 import 'widgets/indicator_chart_card.dart';
+import 'widgets/indicator_records_dialog.dart';
 
 /// Indicadores / Saúde (PROJECT_SPEC.md, seção 2), fiel a
 /// `IndicadoresScreen.tsx` do protótipo Figma Make:
@@ -37,8 +38,9 @@ import 'widgets/indicator_chart_card.dart';
 ///
 /// Melhorias aprovadas além do protótipo: "Adicionar Registro" salva a
 /// medição (com validação), gráficos também para Temperatura e Peso, escolha
-/// de período (7/30/90 dias, nas abas do design system) e eixo Y ajustado
-/// aos dados. Cores hardcoded viram tokens do tema.
+/// de período (7/30/90 dias, nas abas do design system), eixo Y ajustado
+/// aos dados e, tocando num card, os registros do indicador para editar ou
+/// excluir (com confirmação). Cores hardcoded viram tokens do tema.
 class IndicadoresScreen extends ConsumerStatefulWidget {
   const IndicadoresScreen({super.key});
 
@@ -118,7 +120,14 @@ class _IndicadoresScreenState extends ConsumerState<IndicadoresScreen> {
 
     final sections = <Widget>[
       if (records != null) ...[
-        _IndicatorGrid(records: records),
+        _IndicatorGrid(
+          records: records,
+          onOpen: (type) => showIndicatorRecordsDialog(
+            context: context,
+            type: type,
+            clock: ref.read(clockProvider),
+          ),
+        ),
         AppSegmentedTabs(
           labels: [for (final p in ChartPeriod.values) p.label],
           selectedIndex: _period.index,
@@ -180,9 +189,10 @@ class _IndicadoresScreenState extends ConsumerState<IndicadoresScreen> {
 /// `grid grid-cols-2 gap-4`: um card por indicador, com a medição mais
 /// recente; cards de mesma altura em cada linha.
 class _IndicatorGrid extends StatelessWidget {
-  const _IndicatorGrid({required this.records});
+  const _IndicatorGrid({required this.records, required this.onOpen});
 
   final List<IndicatorRecord> records;
+  final void Function(IndicatorType type) onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -202,6 +212,7 @@ class _IndicatorGrid extends StatelessWidget {
                     child: IndicatorCard(
                       type: types[row + col],
                       latest: latestRecord(records, types[row + col]),
+                      onTap: () => onOpen(types[row + col]),
                     ),
                   ),
                 ],

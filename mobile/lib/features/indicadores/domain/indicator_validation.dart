@@ -21,10 +21,10 @@ double? parseMeasurement(String text) {
 }
 
 /// Valida o formulário quanto à integridade e ao formato dos dados — sem
-/// faixas clínicas:
+/// faixas clínicas nem relações fisiológicas entre os valores (os valores
+/// são registrados como informados):
 /// - valores obrigatórios, numéricos e maiores que zero;
-/// - na pressão arterial, sistólica e diastólica separadamente, e a
-///   diastólica menor que a sistólica (por definição);
+/// - na pressão arterial, sistólica e diastólica separadamente;
 /// - data e hora obrigatória e não posterior a [now].
 IndicatorFormErrors validateIndicatorForm({
   required IndicatorType type,
@@ -47,16 +47,9 @@ IndicatorFormErrors validateIndicatorForm({
     valueText,
     isPressure ? 'Informe a sistólica.' : 'Informe o valor.',
   );
-  var diastolicError = isPressure
+  final diastolicError = isPressure
       ? numberError(diastolicText, 'Informe a diastólica.')
       : null;
-  if (isPressure && valueError == null && diastolicError == null) {
-    final systolic = parseMeasurement(valueText)!;
-    final diastolic = parseMeasurement(diastolicText)!;
-    if (diastolic >= systolic) {
-      diastolicError = 'A diastólica deve ser menor que a sistólica.';
-    }
-  }
 
   String? dateTimeError;
   if (dateTime == null) {

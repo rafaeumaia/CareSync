@@ -180,8 +180,6 @@ def test_editar_nao_muda_tipo(client_a, maria):
 
 def test_editar_valida_forma_com_valores_salvos(client_a, maria):
     indicator = make(maria, "pressure")
-    # Diastólica nova maior que a sistólica já salva (120).
-    assert client_a.patch(detail_url(maria, indicator), {"diastolic": 125}).status_code == 400
     # Valor simples numa pressão.
     assert client_a.patch(detail_url(maria, indicator), {"value": 100}).status_code == 400
     # Apagar um campo obrigatório.
@@ -250,11 +248,24 @@ def test_14_pressao_nao_aceita_valor_simples(client_a, maria):
     assert {"systolic", "diastolic"} <= only_value.json().keys()
 
 
-def test_diastolica_menor_que_sistolica(client_a, maria):
+def test_pressao_registra_valores_como_informados(client_a, maria):
+    # Sem regra clínica entre sistólica e diastólica: só estrutura.
     for diastolic in (126, 130):
         response = post(client_a, maria, {**PRESSURE, "diastolic": diastolic})
-        assert response.status_code == 400
-        assert "diastolic" in response.json()
+        assert response.status_code == 201
+        assert response.json()["diastolic"] == diastolic
+    indicator = HealthIndicator.objects.first()
+    response = client_a.patch(detail_url(maria, indicator), {"systolic": 90})
+    assert response.status_code == 200
+    assert response.json()["systolic"] == 90
+
+
+@pytest.mark.parametrize("field", ["systolic", "diastolic"])
+@pytest.mark.parametrize("value", [0, -80, "abc"])
+def test_pressao_exige_numeros_positivos(client_a, maria, field, value):
+    response = post(client_a, maria, {**PRESSURE, field: value})
+    assert response.status_code == 400
+    assert field in response.json()
 
 
 @pytest.mark.parametrize("payload", [GLUCOSE, TEMPERATURE, WEIGHT], ids=["15", "16", "17"])
@@ -340,7 +351,7 @@ def test_banco_garante_a_forma_de_cada_tipo(maria):
         {"type": "pressure", "value": 1, "systolic": None, "diastolic": None},
         {"type": "glucose", "value": None},
         {"type": "weight", "value": 1, "systolic": 120, "diastolic": 80},
-        {"type": "pressure", "systolic": 80, "diastolic": 120},
+        {"type": "pressure", "systolic": 120, "diastolic": 0},
         {"type": "weight", "value": 0},
         {"type": "heart_rate", "value": 70},
     ]
@@ -349,6 +360,14 @@ def test_banco_garante_a_forma_de_cada_tipo(maria):
             HealthIndicator.objects.create(
                 care_recipient=maria, measured_at=local("2026-12-01"), **fields
             )
+    # Sem regra entre sistólica e diastólica também no banco.
+    HealthIndicator.objects.create(
+        care_recipient=maria,
+        measured_at=local("2026-12-01"),
+        type="pressure",
+        systolic=80,
+        diastolic=120,
+    )
 
 
 # Filtros ---------------------------------------------------------------------------

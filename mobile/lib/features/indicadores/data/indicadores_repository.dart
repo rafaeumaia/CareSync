@@ -9,6 +9,13 @@ import '../domain/indicador.dart';
 abstract interface class IndicadoresRepository {
   Future<List<IndicatorRecord>> fetchRecords();
   Future<IndicatorRecord> addRecord(IndicatorRecordDraft draft);
+
+  /// Corrige data/hora e valores de uma medição; o tipo não muda
+  /// ([draft] tem o mesmo tipo). Na API: `PATCH .../indicators/{id}/`.
+  Future<IndicatorRecord> updateRecord(int id, IndicatorRecordDraft draft);
+
+  /// Na API: `DELETE .../indicators/{id}/`.
+  Future<void> deleteRecord(int id);
 }
 
 /// Repositório em memória, iniciado com os dados do protótipo
@@ -126,4 +133,29 @@ class InMemoryIndicadoresRepository implements IndicadoresRepository {
     _items.add(record);
     return record;
   }
+
+  @override
+  Future<IndicatorRecord> updateRecord(
+    int id,
+    IndicatorRecordDraft draft,
+  ) async {
+    final index = _items.indexWhere((r) => r.id == id);
+    if (index < 0) throw StateError('Medição $id não encontrada.');
+    if (_items[index].type != draft.type) {
+      throw ArgumentError('O tipo da medição não pode ser alterado.');
+    }
+    final updated = IndicatorRecord(
+      id: id,
+      type: draft.type,
+      recordedAt: draft.recordedAt,
+      value: draft.value,
+      diastolic: draft.diastolic,
+    );
+    _items[index] = updated;
+    return updated;
+  }
+
+  @override
+  Future<void> deleteRecord(int id) async =>
+      _items.removeWhere((r) => r.id == id);
 }

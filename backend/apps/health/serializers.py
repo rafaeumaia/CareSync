@@ -34,7 +34,7 @@ class HealthIndicatorSerializer(serializers.ModelSerializer):
 
     value = _number(help_text="Glicemia, temperatura ou peso. Vazio na pressão.")
     systolic = _number(help_text="Só na pressão arterial.")
-    diastolic = _number(help_text="Só na pressão arterial; menor que a sistólica.")
+    diastolic = _number(help_text="Só na pressão arterial.")
     unit = serializers.SerializerMethodField()
     recorded_by = AuthorSerializer(read_only=True)
 
@@ -95,11 +95,6 @@ class HealthIndicatorSerializer(serializers.ModelSerializer):
                 errors[field] = ["O valor deve ser maior que zero."]
         if errors:
             raise serializers.ValidationError(errors)
-
-        if kind == IndicatorType.PRESSURE and merged["diastolic"] >= merged["systolic"]:
-            raise serializers.ValidationError(
-                {"diastolic": ["A diastólica deve ser menor que a sistólica."]}
-            )
         return attrs
 
 

@@ -33,7 +33,28 @@ Future<void> showAdicionarIndicadorDialog({
     title: 'Adicionar Indicador',
     builder: (dialogContext) => _AdicionarIndicadorFields(
       selected: selected,
-      onAdd: onAdd,
+      onSubmit: onAdd,
+      clock: clock,
+    ),
+  );
+}
+
+/// Abre "Editar Indicador": o mesmo formulário, preenchido com [record].
+/// O tipo fica fixo (mostrado, mas sem escolha); dá para corrigir os
+/// valores e a data/hora. "Salvar Alterações" valida como no cadastro e
+/// chama [onSave]; fechar o diálogo descarta as mudanças.
+Future<void> showEditarIndicadorDialog({
+  required BuildContext context,
+  required IndicatorRecord record,
+  required Future<void> Function(IndicatorRecordDraft draft) onSave,
+  DateTime Function() clock = DateTime.now,
+}) {
+  return showAppDialog<void>(
+    context: context,
+    title: 'Editar Indicador',
+    builder: (dialogContext) => _AdicionarIndicadorFields(
+      editing: record,
+      onSubmit: onSave,
       clock: clock,
     ),
   );
@@ -41,13 +62,18 @@ Future<void> showAdicionarIndicadorDialog({
 
 class _AdicionarIndicadorFields extends StatefulWidget {
   const _AdicionarIndicadorFields({
-    required this.selected,
-    required this.onAdd,
+    this.selected,
+    this.editing,
+    required this.onSubmit,
     required this.clock,
-  });
+  }) : assert((selected == null) != (editing == null));
 
-  final ValueNotifier<IndicatorType?> selected;
-  final Future<void> Function(IndicatorRecordDraft draft) onAdd;
+  /// Escolha do tipo no cadastro (pertence à tela).
+  final ValueNotifier<IndicatorType?>? selected;
+
+  /// Medição em edição: tipo fixo e campos preenchidos.
+  final IndicatorRecord? editing;
+  final Future<void> Function(IndicatorRecordDraft draft) onSubmit;
   final DateTime Function() clock;
 
   @override
@@ -62,15 +88,30 @@ class _AdicionarIndicadorFieldsState extends State<_AdicionarIndicadorFields> {
   IndicatorFormErrors _errors = const IndicatorFormErrors();
   bool _saving = false;
 
+  /// Na edição, um tipo fixo que pertence a este formulário.
+  late final ValueNotifier<IndicatorType?> _selected =
+      widget.selected ?? ValueNotifier(widget.editing!.type);
+
+  bool get _isEditing => widget.editing != null;
+
   @override
   void initState() {
     super.initState();
-    widget.selected.addListener(_onTypeChanged);
+    final record = widget.editing;
+    if (record != null) {
+      _value.text = formatMeasurement(record.value);
+      if (record.diastolic != null) {
+        _diastolic.text = formatMeasurement(record.diastolic!);
+      }
+      _dateTime = record.recordedAt;
+    }
+    _selected.addListener(_onTypeChanged);
   }
 
   @override
   void dispose() {
-    widget.selected.removeListener(_onTypeChanged);
+    _selected.removeListener(_onTypeChanged);
+    if (widget.selected == null) _selected.dispose();
     _value.dispose();
     _diastolic.dispose();
     super.dispose();
@@ -126,7 +167,7 @@ class _AdicionarIndicadorFieldsState extends State<_AdicionarIndicadorFields> {
     }
     setState(() => _saving = true);
     final navigator = Navigator.of(context);
-    await widget.onAdd(
+    await widget.onSubmit(
       IndicatorRecordDraft(
         type: type,
         recordedAt: _dateTime!,
@@ -145,7 +186,7 @@ class _AdicionarIndicadorFieldsState extends State<_AdicionarIndicadorFields> {
     final dateTime = _dateTime;
     const numberKeyboard = TextInputType.numberWithOptions(decimal: true);
     return ValueListenableBuilder(
-      valueListenable: widget.selected,
+      valueListenable: _selected,
       builder: (context, selected, _) => Padding(
         // `space-y-4 py-4`.
         padding: const EdgeInsets.symmetric(vertical: 16),
@@ -153,28 +194,45 @@ class _AdicionarIndicadorFieldsState extends State<_AdicionarIndicadorFields> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            // `grid grid-cols-2 gap-3`.
-            for (var row = 0; row < IndicatorType.values.length; row += 2) ...[
-              if (row > 0) const SizedBox(height: 12),
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var col = 0; col < 2; col++) ...[
-                      if (col > 0) const SizedBox(width: 12),
-                      Expanded(
-                        child: _IndicatorOption(
-                          type: IndicatorType.values[row + col],
-                          selected: selected == IndicatorType.values[row + col],
-                          onTap: () => widget.selected.value =
-                              IndicatorType.values[row + col],
-                        ),
-                      ),
-                    ],
-                  ],
+            // Na edição, só o tipo da medição, sem escolha.
+            if (_isEditing)
+              Semantics(
+                label: 'Tipo: ${selected!.label} (não pode ser alterado)',
+                excludeSemantics: true,
+                child: _IndicatorOption(
+                  key: const ValueKey('tipo-fixo'),
+                  type: selected,
+                  selected: true,
                 ),
-              ),
-            ],
+              )
+            else
+              // `grid grid-cols-2 gap-3`.
+              for (
+                var row = 0;
+                row < IndicatorType.values.length;
+                row += 2
+              ) ...[
+                if (row > 0) const SizedBox(height: 12),
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var col = 0; col < 2; col++) ...[
+                        if (col > 0) const SizedBox(width: 12),
+                        Expanded(
+                          child: _IndicatorOption(
+                            type: IndicatorType.values[row + col],
+                            selected:
+                                selected == IndicatorType.values[row + col],
+                            onTap: () => _selected.value =
+                                IndicatorType.values[row + col],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
             if (selected != null) ...[
               gap,
               if (selected == IndicatorType.pressure)
@@ -236,7 +294,7 @@ class _AdicionarIndicadorFieldsState extends State<_AdicionarIndicadorFields> {
               ),
               gap,
               AppButton(
-                label: 'Adicionar Registro',
+                label: _isEditing ? 'Salvar Alterações' : 'Adicionar Registro',
                 height: 36,
                 color: context.careSyncColors.success,
                 onPressed: _saving ? null : () => _register(selected),
@@ -275,14 +333,17 @@ class _AdicionarIndicadorFieldsState extends State<_AdicionarIndicadorFields> {
 /// indicador, 8px acima do nome (12px, centralizado).
 class _IndicatorOption extends StatefulWidget {
   const _IndicatorOption({
+    super.key,
     required this.type,
     required this.selected,
-    required this.onTap,
+    this.onTap,
   });
 
   final IndicatorType type;
   final bool selected;
-  final VoidCallback onTap;
+
+  /// Sem [onTap], a opção só é exibida (tipo fixo na edição).
+  final VoidCallback? onTap;
 
   @override
   State<_IndicatorOption> createState() => _IndicatorOptionState();
@@ -306,13 +367,13 @@ class _IndicatorOptionState extends State<_IndicatorOption> {
         : colors.border;
 
     return Semantics(
-      button: true,
+      button: widget.onTap != null,
       selected: widget.selected,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => _setPressed(true),
-        onTapUp: (_) => _setPressed(false),
-        onTapCancel: () => _setPressed(false),
+        onTapDown: widget.onTap == null ? null : (_) => _setPressed(true),
+        onTapUp: widget.onTap == null ? null : (_) => _setPressed(false),
+        onTapCancel: widget.onTap == null ? null : () => _setPressed(false),
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),

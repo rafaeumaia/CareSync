@@ -118,16 +118,20 @@ void main() {
       );
     });
 
-    test('Pressão: diastólica menor que a sistólica', () {
-      expect(
-        validate(
-          IndicatorType.pressure,
-          value: '80',
-          diastolic: '120',
-          at: now,
-        ).diastolic,
-        'A diastólica deve ser menor que a sistólica.',
-      );
+    test('Pressão: só estrutura, sem relação entre sistólica e diastólica', () {
+      // Os valores são registrados como informados (sem regra clínica).
+      for (final (systolic, diastolic) in [('80', '120'), ('120', '120')]) {
+        expect(
+          validate(
+            IndicatorType.pressure,
+            value: systolic,
+            diastolic: diastolic,
+            at: now,
+          ).isValid,
+          isTrue,
+          reason: '$systolic/$diastolic',
+        );
+      }
       expect(
         validate(
           IndicatorType.pressure,

@@ -34,9 +34,10 @@ class HealthIndicator(models.Model):
     - pressão arterial: `systolic` e `diastolic` (mmHg); `value` vazio;
     - glicemia, temperatura e peso: `value`; `systolic`/`diastolic` vazios.
 
-    As constraints garantem a forma de cada tipo, valores maiores que zero e
-    a diastólica menor que a sistólica (as mesmas regras do formulário do
-    app). Não há faixas de normalidade nem interpretação clínica.
+    As constraints garantem só a estrutura: a forma de cada tipo, tipo válido
+    e valores maiores que zero. Os valores são registrados como informados,
+    sem nenhuma relação clínica ou fisiológica entre eles (nem sistólica x
+    diastólica), faixas de normalidade ou interpretação.
     """
 
     care_recipient = models.ForeignKey(
@@ -103,12 +104,6 @@ class HealthIndicator(models.Model):
                     & (models.Q(diastolic__isnull=True) | models.Q(diastolic__gt=0))
                 ),
                 name="indicator_values_positive",
-            ),
-            models.CheckConstraint(
-                condition=(
-                    models.Q(systolic__isnull=True) | models.Q(diastolic__lt=models.F("systolic"))
-                ),
-                name="indicator_diastolic_below_systolic",
             ),
         ]
 

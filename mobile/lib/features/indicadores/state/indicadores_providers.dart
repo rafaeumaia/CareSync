@@ -45,4 +45,25 @@ class IndicadoresNotifier extends AsyncNotifier<List<IndicatorRecord>> {
     state = AsyncData([...?state.value, record]);
     return record;
   }
+
+  /// Corrige uma medição (mesmo tipo); cards e gráficos são atualizados.
+  Future<IndicatorRecord> edit(int id, IndicatorRecordDraft draft) async {
+    final updated = await ref
+        .read(indicadoresRepositoryProvider)
+        .updateRecord(id, draft);
+    state = AsyncData([
+      for (final r in state.value ?? const <IndicatorRecord>[])
+        r.id == id ? updated : r,
+    ]);
+    return updated;
+  }
+
+  /// Exclui uma medição; cards e gráficos são atualizados.
+  Future<void> delete(int id) async {
+    await ref.read(indicadoresRepositoryProvider).deleteRecord(id);
+    state = AsyncData([
+      for (final r in state.value ?? const <IndicatorRecord>[])
+        if (r.id != id) r,
+    ]);
+  }
 }
