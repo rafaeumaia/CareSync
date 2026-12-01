@@ -5,18 +5,28 @@ import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/date_formatters.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_icon_action_button.dart';
 import '../../../../core/widgets/lucide_icon.dart';
 import '../../../../core/widgets/tinted_icon_circle.dart';
 import '../../domain/consulta.dart';
+import 'consulta_status.dart';
 
-/// "dd/mm/aaaa às HH:mm", como no protótipo.
-String _dateTimeLabel(Consulta c) => '${formatDdMmYyyy(c.date)} às ${c.time}';
+/// "dd/mm/aaaa às HH:mm", como no protótipo; sem horário, só a data (o
+/// protótipo mostrava "às" sem nada depois).
+String _dateTimeLabel(Consulta c) => c.time.isEmpty
+    ? formatDdMmYyyy(c.date)
+    : '${formatDdMmYyyy(c.date)} às ${c.time}';
 
-/// Nome do médico (16px/600) e especialidade (14px, `muted-foreground`).
+/// Nome do médico (16px/600), especialidade (14px, `muted-foreground`) e,
+/// 4px abaixo, o selo da situação (toque abre as opções).
 class _DoctorAndSpecialty extends StatelessWidget {
-  const _DoctorAndSpecialty({required this.consulta});
+  const _DoctorAndSpecialty({
+    required this.consulta,
+    required this.onStatusTap,
+  });
 
   final Consulta consulta;
+  final VoidCallback onStatusTap;
 
   @override
   Widget build(BuildContext context) {
@@ -42,6 +52,12 @@ class _DoctorAndSpecialty extends StatelessWidget {
             color: colors.mutedForeground,
           ),
         ),
+        const SizedBox(height: 4),
+        ConsultaStatusBadge(
+          key: ValueKey('status-consulta-${consulta.id}'),
+          status: consulta.status,
+          onTap: onStatusTap,
+        ),
       ],
     );
   }
@@ -49,7 +65,7 @@ class _DoctorAndSpecialty extends StatelessWidget {
 
 /// Card de uma consulta da aba "Próximas" (padding de 16px):
 /// - topo: estetoscópio `primary` em círculo de 48px, médico e
-///   especialidade, e à direita os botões editar (sem ação no protótipo) e
+///   especialidade com o selo da situação, e à direita os botões editar e
 ///   excluir, 12px acima dos detalhes;
 /// - detalhes, recuados 60px (`ml-15`) e separados por 8px: "📅 data às
 ///   horário", local com o ícone de pino e, se houver, a observação "💡"
@@ -58,11 +74,15 @@ class UpcomingConsultaCard extends StatelessWidget {
   const UpcomingConsultaCard({
     super.key,
     required this.consulta,
+    required this.onEdit,
     required this.onDelete,
+    required this.onStatusTap,
   });
 
   final Consulta consulta;
+  final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final VoidCallback onStatusTap;
 
   @override
   Widget build(BuildContext context) {
@@ -80,17 +100,23 @@ class UpcomingConsultaCard extends StatelessWidget {
             children: [
               TintedIconCircle(icon: 'stethoscope', color: colors.primary),
               const SizedBox(width: 12),
-              Expanded(child: _DoctorAndSpecialty(consulta: consulta)),
+              Expanded(
+                child: _DoctorAndSpecialty(
+                  consulta: consulta,
+                  onStatusTap: onStatusTap,
+                ),
+              ),
               const SizedBox(width: 8),
-              // O botão de editar não tem ação no protótipo (sem `onClick`).
-              _IconActionButton(
+              // Sem ação no protótipo (sem `onClick`); aqui abre a edição.
+              AppIconActionButton(
+                key: ValueKey('edit-consulta-${consulta.id}'),
                 icon: 'pen',
                 color: colors.mutedForeground,
                 semanticLabel: 'Editar consulta',
-                onTap: () {},
+                onTap: onEdit,
               ),
               const SizedBox(width: 8),
-              _IconActionButton(
+              AppIconActionButton(
                 key: ValueKey('delete-consulta-${consulta.id}'),
                 icon: 'trash-2',
                 color: colors.destructive,
@@ -108,7 +134,10 @@ class UpcomingConsultaCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Text('📅', style: small.copyWith(color: colors.mutedForeground)),
+                    Text(
+                      '📅',
+                      style: small.copyWith(color: colors.mutedForeground),
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -162,11 +191,17 @@ class UpcomingConsultaCard extends StatelessWidget {
 /// Card de uma consulta da aba "Passadas": o card inteiro a 75% de
 /// opacidade, estetoscópio cinza (`text-gray-400`) em círculo cinza
 /// (`bg-gray-100`), médico, especialidade e "data às horário" 4px abaixo.
-/// Não tem botões de ação.
+/// Não tem botões de ação; o selo da situação permite, por exemplo,
+/// marcar como realizada uma consulta que já passou.
 class PastConsultaCard extends StatelessWidget {
-  const PastConsultaCard({super.key, required this.consulta});
+  const PastConsultaCard({
+    super.key,
+    required this.consulta,
+    required this.onStatusTap,
+  });
 
   final Consulta consulta;
+  final VoidCallback onStatusTap;
 
   /// `gray-100` e `gray-400` do Tailwind v4.1 — não são tokens do tema no
   /// protótipo, então são mantidos iguais em claro e escuro.
@@ -199,7 +234,10 @@ class PastConsultaCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _DoctorAndSpecialty(consulta: consulta),
+                  _DoctorAndSpecialty(
+                    consulta: consulta,
+                    onStatusTap: onStatusTap,
+                  ),
                   const SizedBox(height: 4),
                   Text(
                     _dateTimeLabel(consulta),
@@ -249,58 +287,6 @@ class ConsultasEmptyState extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Botão de ícone de 16px com 8px de padding (`p-2 rounded-lg`) que ganha
-/// fundo `secondary` enquanto pressionado (`hover:bg-secondary`).
-class _IconActionButton extends StatefulWidget {
-  const _IconActionButton({
-    super.key,
-    required this.icon,
-    required this.color,
-    required this.semanticLabel,
-    required this.onTap,
-  });
-
-  final String icon;
-  final Color color;
-  final String semanticLabel;
-  final VoidCallback onTap;
-
-  @override
-  State<_IconActionButton> createState() => _IconActionButtonState();
-}
-
-class _IconActionButtonState extends State<_IconActionButton> {
-  bool _pressed = false;
-
-  void _setPressed(bool value) {
-    if (_pressed != value) setState(() => _pressed = value);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final secondary = context.careSyncColors.secondary;
-    return Semantics(
-      button: true,
-      label: widget.semanticLabel,
-      child: GestureDetector(
-        onTapDown: (_) => _setPressed(true),
-        onTapUp: (_) => _setPressed(false),
-        onTapCancel: () => _setPressed(false),
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: _pressed ? secondary : secondary.withValues(alpha: 0),
-            borderRadius: BorderRadius.circular(AppRadius.item),
-          ),
-          child: LucideIcon(widget.icon, size: 16, color: widget.color),
-        ),
       ),
     );
   }

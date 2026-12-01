@@ -41,6 +41,20 @@ class ConsultasNotifier extends AsyncNotifier<List<Consulta>> {
     state = AsyncData([...?state.value, consulta]);
   }
 
+  Future<void> edit(int id, ConsultaDraft draft) async =>
+      _replace(await _repository.update(id, draft));
+
+  Future<void> setStatus(int id, ConsultaStatus status) async =>
+      _replace(await _repository.setStatus(id, status));
+
+  /// Troca a consulta na lista, mantendo a posição.
+  void _replace(Consulta updated) {
+    state = AsyncData([
+      for (final c in state.value ?? const <Consulta>[])
+        c.id == updated.id ? updated : c,
+    ]);
+  }
+
   Future<void> delete(int id) async {
     await _repository.delete(id);
     state = AsyncData([

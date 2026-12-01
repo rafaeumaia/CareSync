@@ -7,12 +7,35 @@ import '../../../../core/widgets/app_picker_field.dart';
 import '../../../../core/widgets/app_text_field.dart';
 import '../../domain/consulta.dart';
 
-/// Estado do formulário "Nova Consulta".
+/// Estado do formulário de consulta.
 ///
-/// Fica com a tela (não com o diálogo), como o `formData` do protótipo:
-/// fechar o diálogo sem adicionar mantém o que foi digitado, e adicionar
-/// limpa o formulário.
+/// Em "Nova Consulta" fica com a tela (não com o diálogo), como o
+/// `formData` do protótipo: fechar o diálogo sem adicionar mantém o que foi
+/// digitado, e adicionar limpa o formulário. Em "Editar Consulta" é um
+/// formulário novo, preenchido com a consulta ([NovaConsultaForm.fromConsulta])
+/// e descartado ao fechar, sem salvar nada.
 class NovaConsultaForm {
+  NovaConsultaForm();
+
+  NovaConsultaForm.fromConsulta(Consulta consulta) {
+    doctor.text = consulta.doctor;
+    specialty.text = consulta.specialty;
+    location.text = consulta.location;
+    notes.text = consulta.notes ?? '';
+    date.value = consulta.date;
+    time.value = _parseHhMm(consulta.time);
+  }
+
+  /// `HH:mm` → horário; vazio ou inválido → sem horário.
+  static TimeOfDay? _parseHhMm(String value) {
+    final match = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(value);
+    if (match == null) return null;
+    return TimeOfDay(
+      hour: int.parse(match.group(1)!),
+      minute: int.parse(match.group(2)!),
+    );
+  }
+
   final doctor = TextEditingController();
   final specialty = TextEditingController();
   final location = TextEditingController();
@@ -21,15 +44,15 @@ class NovaConsultaForm {
   final time = ValueNotifier<TimeOfDay?>(null);
 
   ConsultaDraft toDraft() => ConsultaDraft(
-        doctor: doctor.text,
-        specialty: specialty.text,
-        date: date.value!,
-        time: time.value == null
-            ? ''
-            : formatHhMm(time.value!.hour, time.value!.minute),
-        location: location.text,
-        notes: notes.text,
-      );
+    doctor: doctor.text,
+    specialty: specialty.text,
+    date: date.value!,
+    time: time.value == null
+        ? ''
+        : formatHhMm(time.value!.hour, time.value!.minute),
+    location: location.text,
+    notes: notes.text,
+  );
 
   void reset() {
     for (final c in [doctor, specialty, location, notes]) {
@@ -56,27 +79,100 @@ Future<void> showNovaConsultaDialog({
   required DateTime today,
   required Future<void> Function(ConsultaDraft draft) onAdd,
 }) {
-  return showAppDialog<void>(
+  return _showConsultaFormDialog(
     context: context,
     title: 'Nova Consulta',
-    builder: (dialogContext) => _NovaConsultaFields(
+    submitLabel: 'Adicionar Consulta',
+    form: form,
+    today: today,
+    onSubmit: onAdd,
+  );
+}
+
+/// Abre "Editar Consulta": o mesmo formulário, preenchido com [consulta].
+/// [onSave] recebe todos os campos do formulário ao tocar em "Salvar
+/// Alterações"; fechar o diálogo (X ou voltar) descarta as mudanças.
+Future<void> showEditarConsultaDialog({
+  required BuildContext context,
+  required Consulta consulta,
+  required DateTime today,
+  required Future<void> Function(ConsultaDraft draft) onSave,
+}) {
+  return showAppDialog<void>(
+    context: context,
+    title: 'Editar Consulta',
+    builder: (dialogContext) =>
+        _EditarConsultaFields(consulta: consulta, today: today, onSave: onSave),
+  );
+}
+
+Future<void> _showConsultaFormDialog({
+  required BuildContext context,
+  required String title,
+  required String submitLabel,
+  required NovaConsultaForm form,
+  required DateTime today,
+  required Future<void> Function(ConsultaDraft draft) onSubmit,
+}) {
+  return showAppDialog<void>(
+    context: context,
+    title: title,
+    builder: (dialogContext) => _ConsultaFormFields(
       form: form,
       today: today,
-      onAdd: onAdd,
+      submitLabel: submitLabel,
+      onSubmit: onSubmit,
     ),
   );
 }
 
-class _NovaConsultaFields extends StatelessWidget {
-  const _NovaConsultaFields({
+/// Formulário de edição: criado com os dados da consulta e liberado quando
+/// o diálogo sai da tela (salvando ou não).
+class _EditarConsultaFields extends StatefulWidget {
+  const _EditarConsultaFields({
+    required this.consulta,
+    required this.today,
+    required this.onSave,
+  });
+
+  final Consulta consulta;
+  final DateTime today;
+  final Future<void> Function(ConsultaDraft draft) onSave;
+
+  @override
+  State<_EditarConsultaFields> createState() => _EditarConsultaFieldsState();
+}
+
+class _EditarConsultaFieldsState extends State<_EditarConsultaFields> {
+  late final _form = NovaConsultaForm.fromConsulta(widget.consulta);
+
+  @override
+  void dispose() {
+    _form.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _ConsultaFormFields(
+    form: _form,
+    today: widget.today,
+    submitLabel: 'Salvar Alterações',
+    onSubmit: widget.onSave,
+  );
+}
+
+class _ConsultaFormFields extends StatelessWidget {
+  const _ConsultaFormFields({
     required this.form,
     required this.today,
-    required this.onAdd,
+    required this.submitLabel,
+    required this.onSubmit,
   });
 
   final NovaConsultaForm form;
   final DateTime today;
-  final Future<void> Function(ConsultaDraft draft) onAdd;
+  final String submitLabel;
+  final Future<void> Function(ConsultaDraft draft) onSubmit;
 
   Future<void> _pickDate(BuildContext context) async {
     final picked = await showDatePicker(
@@ -104,7 +200,7 @@ class _NovaConsultaFields extends StatelessWidget {
       return;
     }
     final navigator = Navigator.of(context);
-    await onAdd(form.toDraft());
+    await onSubmit(form.toDraft());
     form.reset();
     navigator.pop();
   }
@@ -188,7 +284,7 @@ class _NovaConsultaFields extends StatelessWidget {
           ),
           gap,
           AppButton(
-            label: 'Adicionar Consulta',
+            label: submitLabel,
             height: 36,
             onPressed: () => _submit(context),
           ),

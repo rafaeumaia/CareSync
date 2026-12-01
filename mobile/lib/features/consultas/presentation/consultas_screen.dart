@@ -10,17 +10,24 @@ import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/app_segmented_tabs.dart';
 import '../../../core/widgets/bottom_nav_shell.dart';
 import '../../../core/widgets/header_screen_layout.dart';
+import '../domain/consulta.dart';
 import '../state/consultas_providers.dart';
 import 'widgets/consulta_cards.dart';
+import 'widgets/consulta_status.dart';
 import 'widgets/nova_consulta_dialog.dart';
 
 /// Consultas / Agenda (PROJECT_SPEC.md, seção 2), fiel a
 /// `ConsultasScreen.tsx` do protótipo Figma Make:
 /// - header padrão; abas "Próximas" / "Passadas" filtradas pela data;
-/// - "Próximas": cards com excluir (funcional) e editar (sem ação no
-///   protótipo); estado vazio com estetoscópio;
+/// - "Próximas": cards com editar e excluir; estado vazio com estetoscópio;
 /// - "Passadas": cards esmaecidos, sem ações; estado vazio só com texto;
 /// - FAB (+) abre o diálogo "Nova Consulta", que adiciona na lista.
+///
+/// Além do protótipo (aprovado): editar abre "Editar Consulta" (o mesmo
+/// formulário, preenchido), e cada card mostra o selo da situação
+/// (agendada, realizada, cancelada), que ao toque permite mudá-la. As abas
+/// continuam separadas só pela data, como na API: uma consulta futura
+/// cancelada fica em "Próximas" com o selo "Cancelada".
 ///
 /// Correções de inconsistências do protótipo (CLAUDE.md): o protótipo
 /// interpreta `'aaaa-mm-dd'` em UTC, o que no Brasil exibia a data um dia
@@ -54,6 +61,27 @@ class _ConsultasScreenState extends ConsumerState<ConsultasScreen> {
     );
   }
 
+  void _openEditarConsulta(Consulta consulta) {
+    showEditarConsultaDialog(
+      context: context,
+      consulta: consulta,
+      today: ref.read(currentDateProvider),
+      onSave: (draft) =>
+          ref.read(consultasProvider.notifier).edit(consulta.id, draft),
+    );
+  }
+
+  Future<void> _changeStatus(Consulta consulta) async {
+    final notifier = ref.read(consultasProvider.notifier);
+    final status = await showConsultaStatusDialog(
+      context: context,
+      consulta: consulta,
+    );
+    if (status != null && status != consulta.status) {
+      await notifier.setStatus(consulta.id, status);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserProvider);
@@ -66,10 +94,12 @@ class _ConsultasScreenState extends ConsumerState<ConsultasScreen> {
         : AppSpacing.screenPaddingMobile;
 
     final upcoming = [
-      for (final c in consultas ?? const []) if (c.isUpcoming(today)) c,
+      for (final c in consultas ?? const [])
+        if (c.isUpcoming(today)) c,
     ];
     final past = [
-      for (final c in consultas ?? const []) if (!c.isUpcoming(today)) c,
+      for (final c in consultas ?? const [])
+        if (!c.isUpcoming(today)) c,
     ];
     final showingUpcoming = _selectedTab == _upcomingTab;
 
@@ -89,8 +119,10 @@ class _ConsultasScreenState extends ConsumerState<ConsultasScreen> {
                 UpcomingConsultaCard(
                   key: ValueKey('consulta-${c.id}'),
                   consulta: c,
+                  onEdit: () => _openEditarConsulta(c),
                   onDelete: () =>
                       ref.read(consultasProvider.notifier).delete(c.id),
+                  onStatusTap: () => _changeStatus(c),
                 ),
             ];
     } else {
@@ -98,7 +130,11 @@ class _ConsultasScreenState extends ConsumerState<ConsultasScreen> {
           ? const [ConsultasEmptyState(message: 'Nenhuma consulta passada')]
           : [
               for (final c in past)
-                PastConsultaCard(key: ValueKey('consulta-${c.id}'), consulta: c),
+                PastConsultaCard(
+                  key: ValueKey('consulta-${c.id}'),
+                  consulta: c,
+                  onStatusTap: () => _changeStatus(c),
+                ),
             ];
     }
 
@@ -108,10 +144,7 @@ class _ConsultasScreenState extends ConsumerState<ConsultasScreen> {
         notificationCount: user.notificationCount,
         onAvatarTap: () => context.push(RoutePaths.perfil),
       ),
-      fab: AppFab(
-        semanticLabel: 'Nova consulta',
-        onPressed: _openNovaConsulta,
-      ),
+      fab: AppFab(semanticLabel: 'Nova consulta', onPressed: _openNovaConsulta),
       body: Padding(
         // `px-4 md:px-6 py-6` + `pb-20` da tela menos os 68px do BottomNav.
         padding: EdgeInsets.fromLTRB(

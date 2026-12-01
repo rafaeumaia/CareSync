@@ -9,6 +9,16 @@ import '../domain/consulta.dart';
 abstract interface class ConsultaRepository {
   Future<List<Consulta>> fetchAll();
   Future<Consulta> add(ConsultaDraft draft);
+
+  /// Substitui os campos do formulário (data, horário, médico,
+  /// especialidade, local e observações) e preserva o resto (id, situação).
+  /// Na API: `PATCH .../appointments/{id}/` com esses campos.
+  Future<Consulta> update(int id, ConsultaDraft draft);
+
+  /// Muda só a situação. Na API: `PATCH .../appointments/{id}/` com
+  /// `status`.
+  Future<Consulta> setStatus(int id, ConsultaStatus status);
+
   Future<void> delete(int id);
 }
 
@@ -65,21 +75,50 @@ class InMemoryConsultaRepository implements ConsultaRepository {
 
   @override
   Future<Consulta> add(ConsultaDraft draft) async {
-    final consulta = Consulta(
-      // `id: Date.now()` no protótipo.
-      id: DateTime.now().microsecondsSinceEpoch,
-      doctor: draft.doctor,
-      specialty: draft.specialty,
-      date: draft.date,
-      time: draft.time,
-      location: draft.location,
-      // No protótipo, observação vazia não mostra o quadro "💡".
-      notes: draft.notes.isEmpty ? null : draft.notes,
-    );
+    // `id: Date.now()` no protótipo.
+    final consulta = _fromDraft(DateTime.now().microsecondsSinceEpoch, draft);
     _items.add(consulta);
     return consulta;
   }
 
   @override
+  Future<Consulta> update(int id, ConsultaDraft draft) async {
+    final index = _indexOf(id);
+    final updated = _fromDraft(id, draft, status: _items[index].status);
+    _items[index] = updated;
+    return updated;
+  }
+
+  @override
+  Future<Consulta> setStatus(int id, ConsultaStatus status) async {
+    final index = _indexOf(id);
+    final updated = _items[index].copyWith(status: status);
+    _items[index] = updated;
+    return updated;
+  }
+
+  @override
   Future<void> delete(int id) async => _items.removeWhere((c) => c.id == id);
+
+  int _indexOf(int id) {
+    final index = _items.indexWhere((c) => c.id == id);
+    if (index < 0) throw StateError('Consulta $id não encontrada.');
+    return index;
+  }
+
+  static Consulta _fromDraft(
+    int id,
+    ConsultaDraft draft, {
+    ConsultaStatus status = ConsultaStatus.agendada,
+  }) => Consulta(
+    id: id,
+    doctor: draft.doctor,
+    specialty: draft.specialty,
+    date: draft.date,
+    time: draft.time,
+    location: draft.location,
+    // No protótipo, observação vazia não mostra o quadro "💡".
+    notes: draft.notes.isEmpty ? null : draft.notes,
+    status: status,
+  );
 }
