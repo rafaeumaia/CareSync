@@ -6,10 +6,7 @@ requires-python = ">=3.12"
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings.test"
 python_files = ["test_*.py"]
-# `--no-migrations`: enquanto o `accounts.User` não existir, nenhuma migration
-# roda, nem no banco de testes (que é criado e apagado a cada execução).
-# Remover na etapa de contas, junto com a primeira migration do projeto.
-addopts = "--strict-markers --no-migrations"
+addopts = "--strict-markers"
 testpaths = ["apps"]
 
 [tool.ruff]
@@ -22,5 +19,6 @@ select = ["E", "F", "W", "I", "B", "UP", "DJ", "S"]
 ignore = []
 
 [tool.ruff.lint.per-file-ignores]
-"**/tests/*" = ["S101"]
+"**/tests/*" = ["S101", "S105", "S106"]
+"conftest.py" = ["S101", "S105", "S106"]
 "config/settings/*" = ["F405"]

@@ -22,9 +22,13 @@ Opção B, Docker (opcional): `docker compose up -d db`.
 
 Nos dois casos o `.env` usa `postgres://caresync:caresync@localhost:5432/caresync`.
 
-> **Ainda não rode `makemigrations` nem `migrate`.** A primeira migration do projeto
-> só acontece depois de criado o `accounts.User` customizado (`AUTH_USER_MODEL`),
-> que precisa estar em `accounts/0001_initial`.
+```bash
+.venv/Scripts/python manage.py migrate
+.venv/Scripts/python manage.py createsuperuser   # opcional: acesso ao /admin/
+```
+
+O cadastro exige uma versão vigente dos termos de uso: publique-a no admin
+(Textos legais → tipo "Termos de uso", marcado como vigente).
 
 ## Dia a dia
 
@@ -36,6 +40,9 @@ Nos dois casos o `.env` usa `postgres://caresync:caresync@localhost:5432/caresyn
 ```
 
 - Health check: `GET /api/v1/health/`
+- Autenticação: `/api/v1/auth/` (register, login, refresh, logout, me, change-password)
+- Textos legais: `GET /api/v1/legal/termos/` e `/api/v1/legal/privacidade/`
+- Admin: `/admin/`
 - OpenAPI: `/api/v1/schema/` e Swagger em `/api/v1/docs/` (só com `API_DOCS_ENABLED=true`)
 - Emulador Android acessa o computador por `http://10.0.2.2:8000`.
 

@@ -1,11 +1,16 @@
 """Rotas raiz do backend. Toda a API fica sob `/api/v1/`."""
 
 from django.conf import settings
+from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+from apps.accounts.urls import auth_urlpatterns, legal_urlpatterns
+
 api_v1 = [
     path("", include("apps.core.urls")),
+    path("auth/", include(auth_urlpatterns)),
+    path("legal/", include(legal_urlpatterns)),
 ]
 
 if settings.API_DOCS_ENABLED:
@@ -16,4 +21,5 @@ if settings.API_DOCS_ENABLED:
 
 urlpatterns = [
     path("api/v1/", include(api_v1)),
+    path(settings.ADMIN_URL, admin.site.urls),
 ]
