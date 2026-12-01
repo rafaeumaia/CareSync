@@ -1,6 +1,3 @@
-from zoneinfo import ZoneInfo
-
-from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
     OpenApiParameter,
@@ -13,6 +10,7 @@ from rest_framework.permissions import IsAuthenticated
 
 from apps.care.permissions import IsCareRecipientMember
 from apps.care.views import CareRecipientScopedMixin
+from apps.core.serializers import filter_date_range
 
 from .models import Appointment, AppointmentStatus
 from .serializers import AppointmentFilterSerializer, AppointmentSerializer
@@ -83,24 +81,17 @@ class AppointmentViewSet(CareRecipientScopedMixin, viewsets.ModelViewSet):
         filters = AppointmentFilterSerializer(data=self.request.query_params)
         filters.is_valid(raise_exception=True)
         params = filters.validated_data
-        if "from" in params:
-            queryset = queryset.filter(date__gte=params["from"])
-        if "to" in params:
-            queryset = queryset.filter(date__lte=params["to"])
+        queryset = filter_date_range(queryset, params)
         if "status" in params:
             queryset = queryset.filter(status=params["status"])
         if params.get("upcoming") is not None:
-            today = self.today()
+            today = self.care_recipient.today()
             queryset = (
                 queryset.filter(date__gte=today)
                 if params["upcoming"]
                 else queryset.filter(date__lt=today)
             )
         return queryset
-
-    def today(self):
-        """Hoje no fuso da pessoa cuidada (não no do servidor)."""
-        return timezone.localdate(timezone=ZoneInfo(self.care_recipient.timezone))
 
     def perform_create(self, serializer):
         self.ensure_not_archived()

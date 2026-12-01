@@ -6,6 +6,7 @@ from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from apps.accounts.urls import auth_urlpatterns, legal_urlpatterns
+from apps.medications.urls import me_urlpatterns
 
 api_v1 = [
     path("", include("apps.core.urls")),
@@ -13,6 +14,8 @@ api_v1 = [
     path("legal/", include(legal_urlpatterns)),
     path("care-recipients/", include("apps.care.urls")),
     path("care-recipients/", include("apps.appointments.urls")),
+    path("care-recipients/", include("apps.medications.urls")),
+    path("me/", include(me_urlpatterns)),
 ]
 
 if settings.API_DOCS_ENABLED:

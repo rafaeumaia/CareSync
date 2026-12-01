@@ -1,24 +1,15 @@
 from rest_framework import serializers
 
+from apps.core.serializers import AuthorSerializer, DateRangeFilterSerializer, HhMmTimeField
+
 from .models import Appointment, AppointmentStatus
 
 
-class AuthorSerializer(serializers.Serializer):
-    id = serializers.UUIDField(read_only=True)
-    full_name = serializers.CharField(read_only=True)
-
-
-class OptionalTimeField(serializers.TimeField):
+class OptionalTimeField(HhMmTimeField):
     """Horário `HH:mm` opcional, como no app (vazio = sem horário)."""
 
     def __init__(self, **kwargs):
-        super().__init__(
-            format="%H:%M",
-            input_formats=["%H:%M", "%H:%M:%S"],
-            allow_null=True,
-            required=False,
-            **kwargs,
-        )
+        super().__init__(allow_null=True, required=False, **kwargs)
 
     def to_internal_value(self, value):
         if value in ("", None):
@@ -51,22 +42,8 @@ class AppointmentSerializer(serializers.ModelSerializer):
         extra_kwargs = {"notes": {"max_length": 2000}}
 
 
-class AppointmentFilterSerializer(serializers.Serializer):
-    """Filtros da listagem (query string)."""
+class AppointmentFilterSerializer(DateRangeFilterSerializer):
+    """Filtros da listagem (query string): período, situação e próximas."""
 
-    # `from` é palavra reservada em Python; o campo é renomeado em `validate`.
-    from_ = serializers.DateField(required=False, help_text="Data inicial (AAAA-MM-DD), inclusiva.")
-    to = serializers.DateField(required=False, help_text="Data final (AAAA-MM-DD), inclusiva.")
     status = serializers.ChoiceField(choices=AppointmentStatus.choices, required=False)
     upcoming = serializers.BooleanField(required=False, allow_null=True, default=None)
-
-    def get_fields(self):
-        fields = super().get_fields()
-        fields["from"] = fields.pop("from_")
-        return fields
-
-    def validate(self, attrs):
-        start, end = attrs.get("from"), attrs.get("to")
-        if start and end and start > end:
-            raise serializers.ValidationError({"from": "A data inicial é posterior à final."})
-        return attrs

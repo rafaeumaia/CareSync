@@ -6,6 +6,7 @@ from django.contrib.postgres.fields import ArrayField
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
+from django.utils import timezone as django_timezone
 
 
 def validate_timezone(value):
@@ -100,6 +101,10 @@ class CareRecipient(models.Model):
     @property
     def is_archived(self):
         return self.archived_at is not None
+
+    def today(self):
+        """O dia de hoje no fuso horário da pessoa (não no do servidor)."""
+        return django_timezone.localdate(timezone=zoneinfo.ZoneInfo(self.timezone))
 
 
 class CareRelationship(models.Model):
