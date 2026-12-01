@@ -12,6 +12,7 @@ api_v1 = [
     path("auth/", include(auth_urlpatterns)),
     path("legal/", include(legal_urlpatterns)),
     path("care-recipients/", include("apps.care.urls")),
+    path("care-recipients/", include("apps.appointments.urls")),
 ]
 
 if settings.API_DOCS_ENABLED:
