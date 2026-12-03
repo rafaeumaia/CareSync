@@ -1,20 +1,93 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/api/api_exception.dart';
+import '../../../core/api/api_providers.dart';
 import '../../pacientes/state/pacientes_providers.dart';
 import '../data/dashboard_repository.dart';
 import '../domain/dashboard_summary.dart';
 
-/// Resumo do Início da pessoa cuidada ativa. Trocar pela implementação HTTP
-/// quando a API Django existir.
+/// Resumo do Início pela API (`care-recipients/{uuid}/today/`).
 final dashboardRepositoryProvider = Provider<DashboardRepository>(
-  (ref) => MockDashboardRepository(
-    pacienteId: ref.watch(pacienteAtivoIdProvider) ?? '',
-  ),
+  (ref) => ApiDashboardRepository(ref.watch(apiClientProvider)),
 );
 
-final dashboardSummaryProvider = FutureProvider<DashboardSummary>(
-  (ref) => ref.watch(dashboardRepositoryProvider).fetchSummary(),
-);
+/// Resumo de hoje da pessoa cuidada ativa: uma chamada ao endpoint agregado
+/// (a Home não chama Consultas, Medicamentos, Alimentação nem Indicadores).
+///
+/// `null`: sem pessoa ativa (nada é pedido à API). Trocar a pessoa recria o
+/// notifier: respostas pendentes da anterior são descartadas. Sem cache
+/// persistente: liberado quando a Home sai da árvore.
+final dashboardSummaryProvider =
+    AsyncNotifierProvider.autoDispose<DashboardNotifier, DashboardSummary?>(
+      DashboardNotifier.new,
+      retry: _semRepeticao,
+    );
 
-/// Data de hoje exibida abaixo do header (sobrescrevível em testes).
+/// A pessoa cuidada do resumo não está mais disponível (404).
+const pessoaIndisponivelMessage =
+    'Esta pessoa cuidada não está mais disponível. A lista foi atualizada.';
+
+Duration? _semRepeticao(int retryCount, Object error) => null;
+
+class DashboardNotifier extends AsyncNotifier<DashboardSummary?> {
+  /// Pessoa destes dados (fixa: trocar a pessoa recria o notifier).
+  String? _pacienteId;
+
+  /// Muda a cada busca, para uma resposta antiga não sobrescrever a nova.
+  var _version = 0;
+
+  @override
+  Future<DashboardSummary?> build() async {
+    final pacienteId = ref.watch(pacienteAtivoIdProvider);
+    _pacienteId = pacienteId;
+    final version = ++_version;
+    if (pacienteId == null) return null;
+    try {
+      return await ref.watch(dashboardRepositoryProvider).today(pacienteId);
+    } on NotFoundException {
+      // A pessoa deixou de estar disponível (ex.: vínculo removido): a lista
+      // de pessoas é reconciliada, sem dashboard "fantasma".
+      if (_isCurrent(pacienteId) && version == _version) {
+        ref.read(pacientesProvider.notifier).reload();
+      }
+      rethrow;
+    }
+  }
+
+  /// Busca de novo com indicador de carregamento (ex.: "Tentar novamente").
+  void reload() => ref.invalidateSelf();
+
+  bool _isCurrent(String pacienteId) =>
+      ref.mounted &&
+      _pacienteId == pacienteId &&
+      ref.read(pacienteAtivoIdProvider) == pacienteId;
+
+  /// Busca de novo sem indicador de carregamento (ex.: ao voltar ao Início
+  /// depois de mudar dados em outra tela). Só aplica a resposta se ainda for
+  /// da pessoa ativa e a mais recente; com erro, mantém os dados (ou, se a
+  /// tela estava em erro, busca de novo com carregamento).
+  Future<void> refresh() async {
+    final pacienteId = _pacienteId;
+    if (pacienteId == null || !_isCurrent(pacienteId)) return;
+    if (state is! AsyncData) {
+      if (!state.isLoading) reload();
+      return;
+    }
+    final version = ++_version;
+    try {
+      final fresh = await ref
+          .read(dashboardRepositoryProvider)
+          .today(pacienteId);
+      if (_isCurrent(pacienteId) && version == _version) {
+        state = AsyncData(fresh);
+      }
+    } on Object {
+      // Os dados atuais continuam valendo.
+    }
+  }
+}
+
+/// Data do aparelho, usada só como rótulo enquanto não há resumo (sem
+/// pessoa ou carregando). Com resumo, o Início usa o `date` da API (fuso da
+/// pessoa cuidada). Sobrescrevível em testes.
 final todayProvider = Provider<DateTime>((ref) => DateTime.now());

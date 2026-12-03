@@ -75,7 +75,7 @@ void main() {
 
     expect(find.text('Cuidando de '), findsOneWidget);
     expect(find.text('Maria da Silva Santos'), findsOneWidget);
-    expect(find.text('Losartana 50mg'), findsOneWidget);
+    expect(find.text('Losartana 50mg'), findsWidgets);
     expect(find.text('2 dias'), findsOneWidget);
 
     await _tap(tester, _selector);
@@ -102,7 +102,7 @@ void main() {
     await _back(tester);
 
     await _choose(tester, 'Maria da Silva Santos');
-    expect(find.text('Losartana 50mg'), findsOneWidget);
+    expect(find.text('Losartana 50mg'), findsWidgets);
     expect(find.text('Cálcio + Vitamina D'), findsNothing);
   });
 

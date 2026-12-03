@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/api/api_exception.dart';
 import '../../../core/router/route_paths.dart';
 import '../../../core/session/current_user.dart';
 import '../../../core/theme/app_colors.dart';
@@ -10,10 +11,12 @@ import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/date_formatters.dart';
+import '../../../core/widgets/app_action_message.dart';
 import '../../../core/widgets/app_fab.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/bottom_nav_shell.dart';
 import '../../pacientes/presentation/widgets/paciente_selector.dart';
+import '../../pacientes/state/pacientes_providers.dart';
 import '../domain/dashboard_summary.dart';
 import '../state/dashboard_providers.dart';
 import 'widgets/dashboard_widgets.dart';
@@ -35,69 +38,179 @@ import 'widgets/dashboard_widgets.dart';
 ///
 /// Abaixo da data, "Cuidando de …" mostra a pessoa cuidada ativa e permite
 /// trocá-la ou adicionar outra; os dados do Início são dessa pessoa.
-class DashboardScreen extends ConsumerWidget {
+///
+/// Dados: uma chamada a `care-recipients/{uuid}/today/`
+/// ([dashboardSummaryProvider]). "Hoje" e a data exibida vêm do `date` da
+/// API (fuso da pessoa cuidada). Ao voltar ao Início (aba ou tela empilhada
+/// fechada), o resumo é buscado de novo sem indicador de carregamento.
+class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+  GoRouter? _router;
+  bool _onDashboard = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final router = GoRouter.maybeOf(context);
+    if (router != _router) {
+      _router?.routerDelegate.removeListener(_onRouteChanged);
+      _router = router;
+      router?.routerDelegate.addListener(_onRouteChanged);
+      _onDashboard = _isDashboardOnTop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _router?.routerDelegate.removeListener(_onRouteChanged);
+    super.dispose();
+  }
+
+  bool _isDashboardOnTop() {
+    final router = _router;
+    if (router == null) return true;
+    try {
+      return router.state.matchedLocation == RoutePaths.dashboard;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Voltou ao Início (de outra aba ou de uma tela empilhada): os dados
+  /// podem ter mudado lá, então o resumo é buscado de novo.
+  void _onRouteChanged() {
+    final onDashboard = _isDashboardOnTop();
+    final returned = onDashboard && !_onDashboard;
+    _onDashboard = onDashboard;
+    if (returned && mounted) {
+      ref.read(dashboardSummaryProvider.notifier).refresh();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final colors = context.careSyncColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final summary = ref.watch(dashboardSummaryProvider).value;
-    final today = ref.watch(todayProvider);
+    final pacienteId = ref.watch(pacienteAtivoIdProvider);
+    final async = ref.watch(dashboardSummaryProvider);
+    // Só os dados da pessoa ativa (nunca os da anterior durante a troca).
+    final DashboardSummary? summary = switch (async) {
+      AsyncData(value: final s?) when s.pessoa.id == pacienteId => s,
+      _ => null,
+    };
+    final DateTime today = summary?.date ?? ref.watch(todayProvider);
+    final pacientes = ref.watch(pacientesProvider);
+    final _DashboardBody body;
+    if (summary != null) {
+      body = _DashboardBody.data(summary);
+    } else if (pacienteId == null) {
+      body = switch (pacientes) {
+        AsyncError(error: final e) when !pacientes.isLoading =>
+          _DashboardBody.error(
+            'as pessoas cuidadas',
+            e,
+            () => ref.read(pacientesProvider.notifier).reload(),
+          ),
+        AsyncData() when !pacientes.isLoading => const _DashboardBody.empty(),
+        _ => const _DashboardBody.loading(),
+      };
+    } else {
+      body = switch (async) {
+        AsyncError(error: final e) when !async.isLoading =>
+          _DashboardBody.error(
+            'o resumo de hoje',
+            e,
+            () => ref.read(dashboardSummaryProvider.notifier).reload(),
+          ),
+        _ => const _DashboardBody.loading(),
+      };
+    }
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
           .copyWith(statusBarColor: Colors.transparent),
       child: ColoredBox(
         color: colors.background,
-        child: summary == null
-            ? const SizedBox.expand()
-            : Stack(
-                children: [
-                  // `VerticalDirection.up` mantém o header no topo mas o
-                  // pinta por último, para que a sombra dele fique sobre o
-                  // conteúdo rolado (`sticky top-0 z-10`).
-                  Column(
-                    verticalDirection: VerticalDirection.up,
-                    children: [
-                      Expanded(
-                        child: MediaQuery.removePadding(
-                          context: context,
-                          removeTop: true,
-                          child: _DashboardContent(
-                            summary: summary,
-                            today: today,
-                          ),
-                        ),
-                      ),
-                      AppHeader(
-                        userName: ref.watch(currentUserProvider).name,
-                        notificationCount: ref
-                            .watch(currentUserProvider)
-                            .notificationCount,
-                        onAvatarTap: () => context.push(RoutePaths.perfil),
-                      ),
-                    ],
+        child: Stack(
+          children: [
+            // `VerticalDirection.up` mantém o header no topo mas o
+            // pinta por último, para que a sombra dele fique sobre o
+            // conteúdo rolado (`sticky top-0 z-10`).
+            Column(
+              verticalDirection: VerticalDirection.up,
+              children: [
+                Expanded(
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeTop: true,
+                    child: _DashboardContent(body: body, today: today),
                   ),
-                  Positioned(
-                    right: AppFab.right,
-                    bottom: AppFab.bottom,
-                    child: AppFab(
-                      semanticLabel: 'Nova consulta',
-                      onPressed: () => context.go(RoutePaths.consultas),
-                    ),
-                  ),
-                ],
+                ),
+                AppHeader(
+                  userName: ref.watch(currentUserProvider).name,
+                  notificationCount: ref
+                      .watch(currentUserProvider)
+                      .notificationCount,
+                  onAvatarTap: () => context.push(RoutePaths.perfil),
+                ),
+              ],
+            ),
+            Positioned(
+              right: AppFab.right,
+              bottom: AppFab.bottom,
+              child: AppFab(
+                semanticLabel: 'Nova consulta',
+                onPressed: () => context.go(RoutePaths.consultas),
               ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _DashboardContent extends StatelessWidget {
-  const _DashboardContent({required this.summary, required this.today});
+/// O que o meio do Início mostra (cards "Próxima em"/"Medicações" e
+/// "Tarefas do Dia").
+class _DashboardBody {
+  const _DashboardBody.data(DashboardSummary this.summary)
+    : what = null,
+      error = null,
+      retry = null,
+      loading = false;
+  const _DashboardBody.empty()
+    : summary = null,
+      what = null,
+      error = null,
+      retry = null,
+      loading = false;
+  const _DashboardBody.loading()
+    : summary = null,
+      what = null,
+      error = null,
+      retry = null,
+      loading = true;
+  const _DashboardBody.error(String this.what, Object this.error, this.retry)
+    : summary = null,
+      loading = false;
 
-  final DashboardSummary summary;
+  final DashboardSummary? summary;
+  final String? what;
+  final Object? error;
+  final VoidCallback? retry;
+  final bool loading;
+}
+
+class _DashboardContent extends StatelessWidget {
+  const _DashboardContent({required this.body, required this.today});
+
+  final _DashboardBody body;
   final DateTime today;
 
   @override
@@ -112,7 +225,8 @@ class _DashboardContent extends StatelessWidget {
     final sectionGap = isTablet
         ? AppSpacing.sectionGapTablet
         : AppSpacing.sectionGapMobile;
-    final days = summary.daysUntilNextAppointment;
+    final summary = body.summary;
+    final days = summary?.proximaConsulta?.daysUntil;
 
     return SingleChildScrollView(
       child: Align(
@@ -161,31 +275,63 @@ class _DashboardContent extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _EqualHeightRow(
-                      children: [
-                        QuickAccessCard(
-                          icon: 'stethoscope',
-                          color: colors.primary,
-                          label: 'Próxima em',
-                          value: switch (days) {
-                            null => '—',
-                            1 => '1 dia',
-                            _ => '$days dias',
-                          },
-                          onTap: () => context.go(RoutePaths.consultas),
+                    if (body.loading)
+                      Padding(
+                        key: const ValueKey('dashboard-carregando'),
+                        padding: const EdgeInsets.symmetric(vertical: 48),
+                        child: Center(
+                          child: CircularProgressIndicator(
+                            color: colors.primary,
+                          ),
                         ),
-                        QuickAccessCard(
-                          icon: 'pill',
-                          color: colors.success,
-                          label: 'Medicações',
-                          value: '${summary.medicationsToday} hoje',
-                          onTap: () => context.push(RoutePaths.medicacoes),
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: sectionGap),
-                    TasksOfTheDayCard(tasks: summary.tasks),
-                    SizedBox(height: sectionGap),
+                      )
+                    else if (body.error != null) ...[
+                      AppActionMessage(
+                        key: const ValueKey('dashboard-erro'),
+                        message:
+                            'Não foi possível carregar ${body.what}. '
+                            '${userMessageFor(body.error!, notFound: pessoaIndisponivelMessage)}',
+                        actionLabel: 'Tentar novamente',
+                        actionIcon: 'refresh-cw',
+                        onAction: body.retry!,
+                      ),
+                      SizedBox(height: sectionGap),
+                    ] else ...[
+                      _EqualHeightRow(
+                        children: [
+                          QuickAccessCard(
+                            icon: 'stethoscope',
+                            color: colors.primary,
+                            label: 'Próxima em',
+                            value: switch (days) {
+                              null => '—',
+                              0 => 'Hoje',
+                              1 => '1 dia',
+                              _ => '$days dias',
+                            },
+                            onTap: () => context.go(RoutePaths.consultas),
+                          ),
+                          QuickAccessCard(
+                            icon: 'pill',
+                            color: colors.success,
+                            label: 'Medicações',
+                            value: summary == null
+                                ? '—'
+                                : '${summary.medicacoes.count} hoje',
+                            onTap: () => context.push(RoutePaths.medicacoes),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: sectionGap),
+                      TasksOfTheDayCard(
+                        tasks: summary?.tarefas ?? const [],
+                        emptyMessage: summary == null
+                            ? 'Cadastre ou selecione uma pessoa cuidada para '
+                                  'ver as tarefas do dia.'
+                            : 'Nenhuma tarefa para hoje.',
+                      ),
+                      SizedBox(height: sectionGap),
+                    ],
                     _EqualHeightRow(
                       children: [
                         QuickActionButton(

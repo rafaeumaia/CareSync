@@ -74,9 +74,16 @@ class QuickAccessCard extends StatelessWidget {
 /// de 16px (`leading-none`), 24px de padding e 24px até a lista, com 12px
 /// entre as tarefas.
 class TasksOfTheDayCard extends StatelessWidget {
-  const TasksOfTheDayCard({super.key, required this.tasks});
+  const TasksOfTheDayCard({
+    super.key,
+    required this.tasks,
+    this.emptyMessage = 'Nenhuma tarefa para hoje.',
+  });
 
   final List<DashboardTask> tasks;
+
+  /// Texto sem tarefas (ex.: sem pessoa cuidada ativa).
+  final String emptyMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -106,7 +113,8 @@ class TasksOfTheDayCard extends StatelessWidget {
           const SizedBox(height: 24),
           if (tasks.isEmpty)
             Text(
-              'Nenhuma tarefa para hoje.',
+              emptyMessage,
+              key: const ValueKey('tarefas-vazio'),
               style: AppTypography.inter(
                 size: 14,
                 lineHeight: 20,
@@ -115,7 +123,7 @@ class TasksOfTheDayCard extends StatelessWidget {
             ),
           for (var i = 0; i < tasks.length; i++) ...[
             if (i > 0) const SizedBox(height: 12),
-            TaskTile(task: tasks[i]),
+            TaskTile(key: ValueKey('task-${tasks[i].key}'), task: tasks[i]),
           ],
         ],
       ),
@@ -126,7 +134,7 @@ class TasksOfTheDayCard extends StatelessWidget {
 /// Linha de tarefa: fundo `secondary`, cantos `rounded-lg`, padding de
 /// 12px, círculo de ícone de 40px (ícone de 20px) na cor do tipo, título de
 /// 16px/500 (riscado e em `muted-foreground` quando concluída), horário de
-/// 14px e, se concluída, o badge "✓" verde.
+/// 14px ("Sem horário" se não houver) e, se concluída, o badge "✓" verde.
 class TaskTile extends StatelessWidget {
   const TaskTile({super.key, required this.task});
 
@@ -138,7 +146,6 @@ class TaskTile extends StatelessWidget {
     final (icon, color) = switch (task.type) {
       DashboardTaskType.medication => ('pill', colors.success),
       DashboardTaskType.appointment => ('stethoscope', colors.primary),
-      DashboardTaskType.health => ('heart_outline', colors.destructive),
     };
     final titleColor = task.done
         ? colors.mutedForeground
@@ -170,7 +177,7 @@ class TaskTile extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  task.timeLabel,
+                  task.time ?? 'Sem horário',
                   style: AppTypography.inter(
                     size: 14,
                     lineHeight: 20,
@@ -183,7 +190,7 @@ class TaskTile extends StatelessWidget {
           if (task.done) ...[
             const SizedBox(width: 12),
             AppBadge(
-              key: ValueKey('task-done-${task.id}'),
+              key: ValueKey('task-done-${task.key}'),
               label: '✓',
               backgroundColor: colors.success,
               foregroundColor: Colors.white,

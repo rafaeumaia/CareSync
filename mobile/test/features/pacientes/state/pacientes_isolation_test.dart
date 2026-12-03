@@ -7,6 +7,7 @@ import 'package:caresync/features/alimentacao/domain/alimentacao_hoje.dart';
 import 'package:caresync/features/alimentacao/state/alimentacao_providers.dart';
 import 'package:caresync/features/consultas/domain/consulta.dart';
 import 'package:caresync/features/consultas/state/consultas_providers.dart';
+import 'package:caresync/features/dashboard/domain/dashboard_summary.dart';
 import 'package:caresync/features/dashboard/state/dashboard_providers.dart';
 import 'package:caresync/features/indicadores/domain/indicador.dart';
 import 'package:caresync/features/indicadores/state/indicadores_providers.dart';
@@ -81,6 +82,18 @@ Future<AlimentacaoHoje> _alimentacao(ProviderContainer c) async {
   }
 }
 
+Future<DashboardSummary> _dashboard(ProviderContainer c) async {
+  final sub = c.listen(dashboardSummaryProvider, (_, _) {});
+  try {
+    final DashboardSummary? resumo = await c.read(
+      dashboardSummaryProvider.future,
+    );
+    return resumo!;
+  } finally {
+    sub.close();
+  }
+}
+
 void _select(ProviderContainer c, String id) =>
     c.read(pacienteAtivoIdProvider.notifier).select(id);
 
@@ -135,9 +148,10 @@ void main() {
       expect((await _alimentacao(c)).refeicoes, isEmpty);
       expect((await _alimentacao(c)).hidratacao.consumedMl, 0);
       expect(await c.read(relatoriosProvider.future), isEmpty);
-      final resumo = await c.read(dashboardSummaryProvider.future);
-      expect(resumo.tasks, isEmpty);
-      expect(resumo.daysUntilNextAppointment, isNull);
+      final resumo = await _dashboard(c);
+      expect(resumo.pessoa.id, nova.id);
+      expect(resumo.tarefas, isEmpty);
+      expect(resumo.proximaConsulta, isNull);
     });
 
     test('Editar o perfil de uma pessoa não altera a outra', () async {
@@ -288,14 +302,13 @@ void main() {
 
     test('Início (resumo do dia)', () async {
       final (c, _) = await _container();
-      final maria = await c.read(dashboardSummaryProvider.future);
-      expect(maria.tasks.first.title, 'Losartana 50mg');
+      final maria = await _dashboard(c);
+      expect(maria.pessoa.id, _maria);
+      expect(maria.tarefas.first.title, 'Losartana 50mg');
       _select(c, _jose);
-      final jose = await c.read(dashboardSummaryProvider.future);
-      expect(jose.tasks.map((t) => t.title), [
-        'Cálcio + Vitamina D',
-        'Medir pressão',
-      ]);
+      final jose = await _dashboard(c);
+      expect(jose.pessoa.id, _jose);
+      expect(jose.tarefas.map((t) => t.title), ['Cálcio + Vitamina D']);
     });
   });
 

@@ -3,6 +3,8 @@ import 'package:caresync/core/storage/active_care_recipient_store.dart';
 import 'package:caresync/features/alimentacao/data/alimentacao_repository.dart';
 import 'package:caresync/features/alimentacao/state/alimentacao_providers.dart';
 import 'package:caresync/features/consultas/state/consultas_providers.dart';
+import 'package:caresync/features/dashboard/data/dashboard_repository.dart';
+import 'package:caresync/features/dashboard/state/dashboard_providers.dart';
 import 'package:caresync/features/indicadores/data/indicadores_repository.dart';
 import 'package:caresync/features/indicadores/state/indicadores_providers.dart';
 import 'package:caresync/features/medicacoes/data/medicacao_repository.dart';
@@ -13,6 +15,7 @@ import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 
 import 'fake_alimentacao_repository.dart';
 import 'fake_consulta_repository.dart';
+import 'fake_dashboard_repository.dart';
 import 'fake_indicadores_repository.dart';
 import 'fake_medicacao_repository.dart';
 import 'fake_paciente_repository.dart';
@@ -57,6 +60,7 @@ List<dynamic> signedInWith({
   MedicacaoRepository? medicacoes,
   IndicadoresRepository? indicadores,
   AlimentacaoRepository? alimentacao,
+  DashboardRepository? dashboard,
   ActiveCareRecipientStore? store,
 }) => [
   authControllerProvider.overrideWith(
@@ -68,6 +72,7 @@ List<dynamic> signedInWith({
     medicacoes: medicacoes,
     indicadores: indicadores,
     alimentacao: alimentacao,
+    dashboard: dashboard,
     store: store,
   ),
 ];
@@ -80,7 +85,8 @@ List<dynamic> signedInWith({
 /// ([FakeMedicacaoRepository.demo]), ou [medicacoes]; os indicadores são os
 /// de demonstração ([FakeIndicadoresRepository.demo]), ou [indicadores]; a
 /// alimentação é a de demonstração ([FakeAlimentacaoRepository.demo]), ou
-/// [alimentacao]; a pessoa ativa fica numa preferência em memória
+/// [alimentacao]; o resumo do Início é o de demonstração
+/// ([FakeDashboardRepository.demo]), ou [dashboard]; a pessoa ativa fica numa preferência em memória
 /// ([store]).
 List<dynamic> demoPacientes({
   FakePacienteRepository? repository,
@@ -88,8 +94,16 @@ List<dynamic> demoPacientes({
   MedicacaoRepository? medicacoes,
   IndicadoresRepository? indicadores,
   AlimentacaoRepository? alimentacao,
+  DashboardRepository? dashboard,
   ActiveCareRecipientStore? store,
 }) => [
+  if (dashboard != null)
+    dashboardRepositoryProvider.overrideWithValue(dashboard)
+  else
+    dashboardRepositoryProvider.overrideWith((ref) {
+      ref.watch(sessionAccountIdProvider);
+      return FakeDashboardRepository.demo();
+    }),
   if (alimentacao != null)
     alimentacaoRepositoryProvider.overrideWithValue(alimentacao)
   else
