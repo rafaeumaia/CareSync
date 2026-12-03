@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/api/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/date_formatters.dart';
@@ -15,25 +16,33 @@ import 'indicator_card.dart';
 
 /// Abre "Registros de {indicador}" (melhoria aprovada além do protótipo,
 /// para corrigir medições digitadas erradas): as medições de [type] da
-/// pessoa cuidada ativa, da mais recente para a mais antiga, cada uma com
-/// editar e excluir. A lista acompanha as mudanças na hora, assim como os
-/// cards e gráficos da tela.
+/// pessoa cuidada ativa no [period] escolhido na tela (o que foi carregado
+/// da API), da mais recente para a mais antiga, cada uma com editar e
+/// excluir. A lista acompanha as mudanças na hora, assim como os cards e
+/// gráficos da tela.
 Future<void> showIndicatorRecordsDialog({
   required BuildContext context,
   required IndicatorType type,
+  required ChartPeriod period,
   required DateTime Function() clock,
 }) {
   return showAppDialog<void>(
     context: context,
     title: 'Registros de ${type.label}',
-    builder: (dialogContext) => _IndicatorRecordsList(type: type, clock: clock),
+    builder: (dialogContext) =>
+        _IndicatorRecordsList(type: type, period: period, clock: clock),
   );
 }
 
 class _IndicatorRecordsList extends ConsumerWidget {
-  const _IndicatorRecordsList({required this.type, required this.clock});
+  const _IndicatorRecordsList({
+    required this.type,
+    required this.period,
+    required this.clock,
+  });
 
   final IndicatorType type;
+  final ChartPeriod period;
   final DateTime Function() clock;
 
   Future<void> _edit(
@@ -41,13 +50,14 @@ class _IndicatorRecordsList extends ConsumerWidget {
     WidgetRef ref,
     IndicatorRecord record,
   ) {
+    final notifier = ref.read(indicadoresProvider(period).notifier);
     return showEditarIndicadorDialog(
       context: context,
       record: record,
       clock: clock,
       onSave: (draft) async {
-        await ref.read(indicadoresProvider.notifier).edit(record.id, draft);
-        if (context.mounted) {
+        final changed = await notifier.edit(record, draft);
+        if (changed && context.mounted) {
           showAppSuccessToast(context, 'Medição atualizada com sucesso!');
         }
       },
@@ -64,13 +74,23 @@ class _IndicatorRecordsList extends ConsumerWidget {
       title: 'Excluir esta medição?',
       description:
           '${type.label}: ${record.formattedValue} ${type.unit}, em '
-          '${_dateTimeLabel(record.recordedAt)}. Ela sairá dos cards, dos '
+          '${_dateTimeLabel(record.measuredAt)}. Ela sairá dos cards, dos '
           'gráficos e dos próximos relatórios.',
       confirmLabel: 'Excluir',
       confirmColor: context.careSyncColors.destructive,
     );
     if (!confirmed || !context.mounted) return;
-    await ref.read(indicadoresProvider.notifier).delete(record.id);
+    try {
+      await ref.read(indicadoresProvider(period).notifier).delete(record);
+    } on Object catch (error) {
+      if (context.mounted) {
+        showAppErrorToast(
+          context,
+          userMessageFor(error, notFound: medicaoIndisponivelMessage),
+        );
+      }
+      return;
+    }
     if (context.mounted) {
       showAppSuccessToast(context, 'Medição excluída com sucesso!');
     }
@@ -79,16 +99,16 @@ class _IndicatorRecordsList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.careSyncColors;
-    final records = [
-      for (final r in ref.watch(indicadoresProvider).value ?? const [])
-        if (r.type == type) r,
-    ]..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+    final records = recordsOfType(
+      ref.watch(indicadoresProvider(period)).value ?? const [],
+      type,
+    ).reversed.toList();
 
     if (records.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 24),
         child: Text(
-          'Nenhuma medição registrada.',
+          'Nenhuma medição nos últimos ${period.label}.',
           textAlign: TextAlign.center,
           style: AppTypography.inter(
             size: 14,
@@ -160,7 +180,7 @@ class _RecordRow extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  _dateTimeLabel(record.recordedAt),
+                  _dateTimeLabel(record.measuredAt),
                   style: AppTypography.inter(
                     size: 14,
                     lineHeight: 20,

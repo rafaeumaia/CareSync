@@ -17,18 +17,19 @@ import 'package:caresync/core/widgets/app_segmented_tabs.dart';
 import 'package:caresync/core/widgets/app_text_field.dart';
 import 'package:caresync/core/widgets/bottom_nav_shell.dart';
 import 'package:caresync/features/dashboard/presentation/dashboard_screen.dart';
-import 'package:caresync/features/indicadores/data/indicadores_repository.dart';
 import 'package:caresync/features/indicadores/domain/indicador.dart';
 import 'package:caresync/features/indicadores/presentation/indicadores_screen.dart';
 import 'package:caresync/features/indicadores/presentation/widgets/health_line_chart.dart';
 import 'package:caresync/features/indicadores/presentation/widgets/indicator_card.dart';
 import 'package:caresync/features/indicadores/presentation/widgets/indicator_chart_card.dart';
 import 'package:caresync/features/indicadores/state/indicadores_providers.dart';
+import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 import 'package:caresync/features/relatorios/domain/health_report.dart';
 import 'package:caresync/features/relatorios/state/relatorios_providers.dart';
 import 'package:caresync/main.dart';
 
+import '../../../helpers/fake_indicadores_repository.dart';
 import '../../../helpers/fake_pdf.dart';
 
 import '../../../helpers/fake_session.dart';
@@ -50,12 +51,16 @@ Future<ProviderContainer> _pumpIndicadores(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        ...signedIn(),
+        ...signedInWith(
+          indicadores: FakeIndicadoresRepository(
+            records: {
+              PacientesMock.mariaId: records ?? demoIndicadoresMaria(_today),
+              PacientesMock.joseId: demoIndicadoresJose(_today),
+            },
+          ),
+        ),
         currentDateProvider.overrideWithValue(_today),
         clockProvider.overrideWithValue(() => _now),
-        indicadoresRepositoryProvider.overrideWithValue(
-          InMemoryIndicadoresRepository(today: _today, initial: records),
-        ),
         pdfFileExporterProvider.overrideWithValue(
           exporter ?? FakePdfExporter(),
         ),
@@ -273,19 +278,19 @@ void main() {
     await _pumpIndicadores(
       tester,
       records: [
-        ...InMemoryIndicadoresRepository.seed(_today),
+        ...demoIndicadoresMaria(_today),
         // 20 dias atrás: aparece em 30 e 90 dias.
         IndicatorRecord(
           id: 100,
           type: IndicatorType.glucose,
-          recordedAt: DateTime(2026, 10, 2, 8),
+          measuredAt: DateTime(2026, 10, 2, 8),
           value: 130,
         ),
         // 60 dias atrás: só em 90 dias.
         IndicatorRecord(
           id: 101,
           type: IndicatorType.glucose,
-          recordedAt: DateTime(2026, 8, 23, 8),
+          measuredAt: DateTime(2026, 8, 23, 8),
           value: 95,
         ),
       ],
@@ -331,7 +336,7 @@ void main() {
           IndicatorRecord(
             id: i + 1,
             type: IndicatorType.weight,
-            recordedAt: DateTime(2026, 10, 22 - i, 8),
+            measuredAt: DateTime(2026, 10, 22 - i, 8),
             value: 70 + i / 10,
           ),
       ],
@@ -391,7 +396,10 @@ void main() {
       tester,
     ) async {
       final container = await _pumpIndicadores(tester);
-      final before = container.read(indicadoresProvider).value!.length;
+      final before = container
+          .read(indicadoresProvider(ChartPeriod.week))
+          .value!
+          .length;
       await _openDialog(tester);
       await _choose(tester, IndicatorType.glucose);
       await _submit(tester);
@@ -400,7 +408,10 @@ void main() {
       expect(find.text('Informe o valor.'), findsOneWidget);
       expect(find.text('Informe a data e hora.'), findsOneWidget);
       expect(find.text('Indicador registrado com sucesso!'), findsNothing);
-      expect(container.read(indicadoresProvider).value!, hasLength(before));
+      expect(
+        container.read(indicadoresProvider(ChartPeriod.week)).value!,
+        hasLength(before),
+      );
 
       // Label e mensagem em `destructive`.
       final label = tester.widget<Text>(
@@ -424,7 +435,10 @@ void main() {
 
     testWidgets('Valores inválidos não são salvos', (tester) async {
       final container = await _pumpIndicadores(tester);
-      final before = container.read(indicadoresProvider).value!.length;
+      final before = container
+          .read(indicadoresProvider(ChartPeriod.week))
+          .value!
+          .length;
       await _openDialog(tester);
       await _choose(tester, IndicatorType.weight);
       await _pickNow(tester);
@@ -440,7 +454,10 @@ void main() {
         expect(find.text(message), findsOneWidget, reason: text);
         expect(find.text('Adicionar Indicador'), findsOneWidget);
       }
-      expect(container.read(indicadoresProvider).value!, hasLength(before));
+      expect(
+        container.read(indicadoresProvider(ChartPeriod.week)).value!,
+        hasLength(before),
+      );
     });
 
     testWidgets('Pressão: sistólica e diastólica validadas separadamente', (
@@ -512,10 +529,13 @@ void main() {
         expect(find.text('Indicador registrado com sucesso!'), findsOneWidget);
         expect(_cardValue(tester, type), card, reason: type.label);
 
-        final saved = container.read(indicadoresProvider).value!.last;
+        final saved = latestRecord(
+          container.read(indicadoresProvider(ChartPeriod.week)).value!,
+          type,
+        )!;
         expect(saved.type, type);
-        expect(saved.recordedAt, _now);
-        expect(saved.value, ys.first);
+        expect(saved.measuredAt, _now);
+        expect(saved.mainValue, ys.first);
         expect(saved.diastolic, ys.length > 1 ? ys[1] : null);
 
         await tester.ensureVisible(_chart(type));
@@ -554,11 +574,11 @@ void main() {
     ) async {
       final container = await _pumpIndicadores(tester);
       await container
-          .read(indicadoresProvider.notifier)
+          .read(indicadoresProvider(ChartPeriod.week).notifier)
           .add(
             IndicatorRecordDraft(
               type: IndicatorType.glucose,
-              recordedAt: DateTime(2026, 10, 18, 7),
+              measuredAt: DateTime(2026, 10, 18, 7),
               value: 99,
             ),
           );

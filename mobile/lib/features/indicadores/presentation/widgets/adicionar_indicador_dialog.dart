@@ -1,16 +1,20 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/api/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/date_formatters.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_dialog.dart';
+import '../../../../core/widgets/app_error_banner.dart';
 import '../../../../core/widgets/app_picker_field.dart';
 import '../../../../core/widgets/app_text_field.dart';
 import '../../../../core/widgets/lucide_icon.dart';
 import '../../domain/indicador.dart';
 import '../../domain/indicator_validation.dart';
+import '../../state/indicadores_providers.dart'
+    show SemPacienteAtivoException, medicaoIndisponivelMessage;
 import 'indicator_card.dart';
 
 /// Abre o diálogo "Adicionar Indicador":
@@ -21,7 +25,9 @@ import 'indicator_card.dart';
 ///   botão "Adicionar Registro". Os campos começam vazios a cada abertura;
 /// - "Adicionar Registro" valida os campos ([validateIndicatorForm]); com
 ///   erro, mostra as mensagens e mantém o diálogo aberto; sem erro, chama
-///   [onAdd] com a medição e fecha o diálogo.
+///   [onAdd] com a medição ("Salvando..." enquanto isso, sem envio duplo)
+///   e fecha o diálogo só se der certo. Erros da API aparecem no campo
+///   correspondente ou numa mensagem geral, com os dados digitados mantidos.
 Future<void> showAdicionarIndicadorDialog({
   required BuildContext context,
   required ValueNotifier<IndicatorType?> selected,
@@ -60,6 +66,15 @@ Future<void> showEditarIndicadorDialog({
   );
 }
 
+/// Campos da API ligados aos do formulário (na pressão, a sistólica fica
+/// no campo principal).
+const _apiFields = {
+  'value': 'value',
+  'systolic': 'value',
+  'diastolic': 'diastolic',
+  'measured_at': 'dateTime',
+};
+
 class _AdicionarIndicadorFields extends StatefulWidget {
   const _AdicionarIndicadorFields({
     this.selected,
@@ -88,6 +103,9 @@ class _AdicionarIndicadorFieldsState extends State<_AdicionarIndicadorFields> {
   IndicatorFormErrors _errors = const IndicatorFormErrors();
   bool _saving = false;
 
+  /// Erro do envio sem campo correspondente (ex.: sem conexão, 409).
+  String? _error;
+
   /// Na edição, um tipo fixo que pertence a este formulário.
   late final ValueNotifier<IndicatorType?> _selected =
       widget.selected ?? ValueNotifier(widget.editing!.type);
@@ -99,11 +117,11 @@ class _AdicionarIndicadorFieldsState extends State<_AdicionarIndicadorFields> {
     super.initState();
     final record = widget.editing;
     if (record != null) {
-      _value.text = formatMeasurement(record.value);
-      if (record.diastolic != null) {
-        _diastolic.text = formatMeasurement(record.diastolic!);
+      _value.text = formatMeasurement(record.mainValue);
+      if (record.diastolic case final diastolic?) {
+        _diastolic.text = formatMeasurement(diastolic);
       }
-      _dateTime = record.recordedAt;
+      _dateTime = record.measuredAt;
     }
     _selected.addListener(_onTypeChanged);
   }
@@ -118,8 +136,10 @@ class _AdicionarIndicadorFieldsState extends State<_AdicionarIndicadorFields> {
   }
 
   /// Trocar o indicador descarta os erros do anterior.
-  void _onTypeChanged() =>
-      setState(() => _errors = const IndicatorFormErrors());
+  void _onTypeChanged() => setState(() {
+    _errors = const IndicatorFormErrors();
+    _error = null;
+  });
 
   /// `<input type="datetime-local">`: escolhe a data e depois o horário.
   Future<void> _pickDateTime() async {
@@ -165,19 +185,43 @@ class _AdicionarIndicadorFieldsState extends State<_AdicionarIndicadorFields> {
       setState(() => _errors = errors);
       return;
     }
-    setState(() => _saving = true);
-    final navigator = Navigator.of(context);
-    await widget.onSubmit(
-      IndicatorRecordDraft(
-        type: type,
-        recordedAt: _dateTime!,
-        value: parseMeasurement(_value.text)!,
-        diastolic: type == IndicatorType.pressure
-            ? parseMeasurement(_diastolic.text)
-            : null,
-      ),
-    );
-    navigator.pop();
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final isPressure = type == IndicatorType.pressure;
+    final main = parseMeasurement(_value.text)!;
+    try {
+      await widget.onSubmit(
+        IndicatorRecordDraft(
+          type: type,
+          measuredAt: _dateTime!,
+          value: isPressure ? null : main,
+          systolic: isPressure ? main : null,
+          diastolic: isPressure ? parseMeasurement(_diastolic.text) : null,
+        ),
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      final errors = formErrorsFor(
+        error,
+        _apiFields,
+        notFound: medicaoIndisponivelMessage,
+      );
+      setState(() {
+        _saving = false;
+        _errors = IndicatorFormErrors(
+          value: errors.fields['value'],
+          diastolic: errors.fields['diastolic'],
+          dateTime: errors.fields['dateTime'],
+        );
+        _error = error is SemPacienteAtivoException
+            ? SemPacienteAtivoException.message
+            : errors.general;
+      });
+      return;
+    }
+    if (mounted) Navigator.of(context).pop();
   }
 
   @override
@@ -292,11 +336,20 @@ class _AdicionarIndicadorFieldsState extends State<_AdicionarIndicadorFields> {
                 errorText: _errors.dateTime,
                 onTap: _pickDateTime,
               ),
+              if (_error case final error?) ...[
+                gap,
+                AppErrorBanner(message: error),
+              ],
               gap,
               AppButton(
-                label: _isEditing ? 'Salvar Alterações' : 'Adicionar Registro',
+                label: _saving
+                    ? 'Salvando...'
+                    : _isEditing
+                    ? 'Salvar Alterações'
+                    : 'Adicionar Registro',
                 height: 36,
                 color: context.careSyncColors.success,
+                loading: _saving,
                 onPressed: _saving ? null : () => _register(selected),
               ),
             ],

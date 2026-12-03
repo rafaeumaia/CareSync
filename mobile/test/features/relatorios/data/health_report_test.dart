@@ -9,7 +9,6 @@ import 'package:caresync/core/utils/date_formatters.dart';
 import 'package:caresync/features/alimentacao/data/alimentacao_repository.dart';
 import 'package:caresync/features/alimentacao/domain/hidratacao.dart';
 import 'package:caresync/features/consultas/domain/consulta.dart';
-import 'package:caresync/features/indicadores/data/indicadores_repository.dart';
 import 'package:caresync/features/indicadores/domain/indicador.dart';
 import 'package:caresync/features/medicacoes/domain/medicacao.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
@@ -23,6 +22,7 @@ import 'package:caresync/features/relatorios/domain/relatorio.dart';
 import 'package:caresync/features/relatorios/state/relatorios_providers.dart';
 
 import '../../../helpers/fake_consulta_repository.dart';
+import '../../../helpers/fake_indicadores_repository.dart';
 import '../../../helpers/fake_medicacao_repository.dart';
 import '../../../helpers/fake_pdf.dart';
 import '../../../helpers/fake_session.dart';
@@ -34,15 +34,15 @@ IndicatorRecord _pressure(int id, DateTime at, double sys, double dia) =>
     IndicatorRecord(
       id: id,
       type: IndicatorType.pressure,
-      recordedAt: at,
-      value: sys,
+      measuredAt: at,
+      systolic: sys,
       diastolic: dia,
     );
 
 IndicatorRecord _glucose(int id, DateTime at, double value) => IndicatorRecord(
   id: id,
   type: IndicatorType.glucose,
-  recordedAt: at,
+  measuredAt: at,
   value: value,
 );
 
@@ -59,9 +59,8 @@ AppHealthReportDataSource _dataSource({
   List<IndicatorRecord>? indicadores,
   List<Consulta>? consultas,
 }) => AppHealthReportDataSource(
-  indicadores: InMemoryIndicadoresRepository(
-    today: _today,
-    initial: indicadores,
+  indicadores: FakeIndicadoresRepository(
+    records: {'pessoa-1': indicadores ?? demoIndicadoresMaria(_today)},
   ),
   consultas: FakeConsultaRepository(
     consultas: {'pessoa-1': consultas ?? demoConsultasMaria},
@@ -215,6 +214,26 @@ void main() {
             ),
           );
       expect(data.indicadores!.map((r) => r.id), [2, 5, 1]);
+    });
+
+    test('Indicadores: o período é pedido à API (from/to)', () async {
+      final repo = FakeIndicadoresRepository(
+        records: {'pessoa-1': demoIndicadoresMaria(_today)},
+      );
+      await AppHealthReportDataSource(
+        indicadores: repo,
+        consultas: FakeConsultaRepository(),
+        pacienteId: 'pessoa-1',
+        medicacoes: _medicacoesRepo(),
+        alimentacao: InMemoryAlimentacaoRepository(),
+        clock: () => _now,
+      ).load(
+        HealthReportRequest(
+          period: _period(DateTime(2026, 11, 1), _today),
+          secoes: {SecaoRelatorio.indicadores},
+        ),
+      );
+      expect(repo.calls, ['list pessoa-1 from=2026-11-01 to=2026-11-10']);
     });
 
     test('Consultas: só do período, agendadas e realizadas', () async {

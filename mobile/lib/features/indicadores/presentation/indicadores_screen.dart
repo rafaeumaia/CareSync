@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/api/api_exception.dart';
 import '../../../core/pdf/pdf_preview_screen.dart';
 import '../../../core/router/route_paths.dart';
 import '../../../core/session/current_user.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/widgets/app_action_message.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_fab.dart';
 import '../../../core/widgets/app_header.dart';
@@ -14,6 +16,7 @@ import '../../../core/widgets/app_segmented_tabs.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../core/widgets/bottom_nav_shell.dart';
 import '../../../core/widgets/header_screen_layout.dart';
+import '../../pacientes/state/pacientes_providers.dart';
 import '../../relatorios/domain/health_report.dart';
 import '../../relatorios/presentation/report_flow.dart';
 import '../domain/indicador.dart';
@@ -41,6 +44,12 @@ import 'widgets/indicator_records_dialog.dart';
 /// de período (7/30/90 dias, nas abas do design system), eixo Y ajustado
 /// aos dados e, tocando num card, os registros do indicador para editar ou
 /// excluir (com confirmação). Cores hardcoded viram tokens do tema.
+///
+/// Dados pela API Django, da pessoa cuidada ativa e só do período escolhido
+/// (`from`/`to`): cards (medição mais recente do período), gráficos e
+/// registros derivam dessa mesma lista. Carregando mostra o indicador; falha,
+/// a mensagem com "Tentar novamente"; sem pessoa ativa, os cards vazios
+/// (nada é pedido à API e o FAB avisa que falta a pessoa).
 class IndicadoresScreen extends ConsumerStatefulWidget {
   const IndicadoresScreen({super.key});
 
@@ -91,12 +100,17 @@ class _IndicadoresScreenState extends ConsumerState<IndicadoresScreen> {
   }
 
   void _openAdicionar() {
+    if (ref.read(pacienteAtivoIdProvider) == null) {
+      showAppErrorToast(context, SemPacienteAtivoException.message);
+      return;
+    }
+    final notifier = ref.read(indicadoresProvider(_period).notifier);
     showAdicionarIndicadorDialog(
       context: context,
       selected: _selectedIndicator,
       clock: ref.read(clockProvider),
       onAdd: (draft) async {
-        await ref.read(indicadoresProvider.notifier).add(draft);
+        await notifier.add(draft);
         if (mounted) {
           showAppSuccessToast(context, 'Indicador registrado com sucesso!');
         }
@@ -108,8 +122,9 @@ class _IndicadoresScreenState extends ConsumerState<IndicadoresScreen> {
   Widget build(BuildContext context) {
     final colors = context.careSyncColors;
     final user = ref.watch(currentUserProvider);
-    final today = ref.watch(currentDateProvider);
-    final records = ref.watch(indicadoresProvider).value;
+    final pacienteId = ref.watch(pacienteAtivoIdProvider);
+    final pacientes = ref.watch(pacientesProvider);
+    final indicadores = ref.watch(indicadoresProvider(_period));
     final isTablet =
         MediaQuery.sizeOf(context).width >= AppSpacing.tabletBreakpoint;
     final horizontalPadding = isTablet
@@ -118,29 +133,76 @@ class _IndicadoresScreenState extends ConsumerState<IndicadoresScreen> {
     // `space-y-4 md:space-y-6`.
     final gap = isTablet ? 24.0 : 16.0;
 
+    final periodTabs = AppSegmentedTabs(
+      labels: [for (final p in ChartPeriod.values) p.label],
+      selectedIndex: _period.index,
+      onChanged: (index) => setState(() => _period = ChartPeriod.values[index]),
+    );
+    final loading = Padding(
+      key: const ValueKey('indicadores-carregando'),
+      padding: const EdgeInsets.symmetric(vertical: 48),
+      child: Center(child: CircularProgressIndicator(color: colors.primary)),
+    );
+    Widget error(String what, Object e, VoidCallback retry) => AppActionMessage(
+      key: const ValueKey('indicadores-erro'),
+      message: 'Não foi possível carregar $what. ${userMessageFor(e)}',
+      actionLabel: 'Tentar novamente',
+      actionIcon: 'refresh-cw',
+      onAction: retry,
+    );
+    List<Widget> loaded(List<IndicatorRecord> records) => [
+      _IndicatorGrid(
+        records: records,
+        onOpen: (type) => showIndicatorRecordsDialog(
+          context: context,
+          type: type,
+          period: _period,
+          clock: ref.read(clockProvider),
+        ),
+      ),
+      periodTabs,
+      for (final type in IndicatorType.values)
+        IndicatorChartCard(
+          type: type,
+          period: _period,
+          records: recordsOfType(records, type),
+        ),
+    ];
+
+    final List<Widget> content;
+    if (pacienteId == null) {
+      // Sem pessoa ativa: a lista de pessoas ainda carrega, falhou, ou a
+      // conta não tem pessoas cuidadas (cards e gráficos vazios).
+      content = switch (pacientes) {
+        AsyncError(error: final e) when !pacientes.isLoading => [
+          error(
+            'as pessoas cuidadas',
+            e,
+            () => ref.read(pacientesProvider.notifier).reload(),
+          ),
+        ],
+        AsyncData() when !pacientes.isLoading => loaded(const []),
+        _ => [loading, periodTabs],
+      };
+    } else {
+      content = switch (indicadores) {
+        AsyncData(:final value) => loaded(value),
+        AsyncError(error: final e) => [
+          error(
+            'os indicadores',
+            e,
+            () => ref.read(indicadoresProvider(_period).notifier).reload(),
+          ),
+          periodTabs,
+        ],
+        // Carregando (inclusive após trocar a pessoa ou o período: os dados
+        // anteriores nunca são mostrados).
+        AsyncLoading() => [loading, periodTabs],
+      };
+    }
+
     final sections = <Widget>[
-      if (records != null) ...[
-        _IndicatorGrid(
-          records: records,
-          onOpen: (type) => showIndicatorRecordsDialog(
-            context: context,
-            type: type,
-            clock: ref.read(clockProvider),
-          ),
-        ),
-        AppSegmentedTabs(
-          labels: [for (final p in ChartPeriod.values) p.label],
-          selectedIndex: _period.index,
-          onChanged: (index) =>
-              setState(() => _period = ChartPeriod.values[index]),
-        ),
-        for (final type in IndicatorType.values)
-          IndicatorChartCard(
-            type: type,
-            period: _period,
-            records: recordsInPeriod(records, type, _period, today),
-          ),
-      ],
+      ...content,
       AppButton(
         label: 'Gerar Relatório Completo (PDF)',
         icon: 'file-down',

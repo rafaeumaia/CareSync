@@ -2,6 +2,7 @@ import '../../alimentacao/data/alimentacao_repository.dart';
 import '../../consultas/data/consulta_repository.dart';
 import '../../consultas/domain/consulta.dart';
 import '../../indicadores/data/indicadores_repository.dart';
+import '../../indicadores/domain/indicador.dart';
 import '../../../core/utils/date_formatters.dart';
 import '../../medicacoes/data/medicacao_repository.dart';
 import '../../pacientes/data/paciente_repository.dart';
@@ -18,7 +19,8 @@ abstract interface class HealthReportDataSource {
 }
 
 /// Dados atuais do app no período pedido, sem nada inventado:
-/// - indicadores: medições cuja data cai no período;
+/// - indicadores: medições do período (filtradas pela API, no fuso da
+///   pessoa cuidada);
 /// - consultas: as marcadas para dias do período, separadas em agendadas
 ///   (de hoje em diante) e realizadas;
 /// - medicamentos: os ativos (o relatório ainda não lê o histórico de doses), com
@@ -91,10 +93,7 @@ class AppHealthReportDataSource implements HealthReportDataSource {
       generatedBy: generatedBy,
       patient: await _patient(today),
       indicadores: wants(SecaoRelatorio.indicadores)
-          ? ([
-              for (final r in await indicadores.fetchRecords())
-                if (period.contains(r.recordedAt)) r,
-            ]..sort((a, b) => a.recordedAt.compareTo(b.recordedAt)))
+          ? await _indicadores(period)
           : null,
       consultas: consultasSection,
       medicacoes: wants(SecaoRelatorio.medicacoes)
@@ -117,6 +116,19 @@ class AppHealthReportDataSource implements HealthReportDataSource {
 }
 
 extension on AppHealthReportDataSource {
+  /// Medições do período (a API filtra por `from`/`to`), em ordem
+  /// cronológica. Sem pessoa ativa, nenhuma (e nada é pedido à API).
+  Future<List<IndicatorRecord>> _indicadores(ReportPeriod period) async {
+    final id = pacienteId;
+    if (id == null) return const [];
+    final records = await indicadores.list(
+      id,
+      from: period.start,
+      to: period.end,
+    );
+    return [...records]..sort(compareByMeasuredAt);
+  }
+
   /// Medicamentos ativos da pessoa (API) e, se hoje está no período, as
   /// doses de hoje. Sem pessoa ativa, nenhum (e nada é pedido à API).
   Future<MedicacoesReportSection> _medicacoes(DateTime? statusDate) async {

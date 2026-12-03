@@ -91,7 +91,7 @@ abstract final class HealthReportContent {
           return round ? _round1(v) : formatMeasurement(v);
         }
 
-        final main = one(ofType.map((r) => r.value));
+        final main = one(ofType.map((r) => r.mainValue));
         if (type != IndicatorType.pressure) return _withUnit(main, type);
         final diastolic = one(ofType.map((r) => r.diastolic!));
         return _withUnit('$main/$diastolic', type);
@@ -104,7 +104,7 @@ abstract final class HealthReportContent {
       rows.add([
         type.label,
         _withUnit(latest.formattedValue, type),
-        dateTime(latest.recordedAt),
+        dateTime(latest.measuredAt),
         stat(min),
         stat(max),
         stat(avg, round: true),
@@ -119,11 +119,11 @@ abstract final class HealthReportContent {
   /// Todas as medições do período, da mais recente para a mais antiga.
   static List<List<String>> indicatorDetailRows(List<IndicatorRecord> records) {
     final sorted = [...records]
-      ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+      ..sort((a, b) => b.measuredAt.compareTo(a.measuredAt));
     return [
       for (final r in sorted)
         [
-          dateTime(r.recordedAt),
+          dateTime(r.measuredAt),
           r.type.label,
           _withUnit(r.formattedValue, r.type),
         ],

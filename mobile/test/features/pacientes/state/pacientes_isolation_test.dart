@@ -61,6 +61,14 @@ Future<MedicacoesView> _medicacoes(ProviderContainer c) {
   return c.read(medicacoesProvider.future).whenComplete(sub.close);
 }
 
+/// Indicadores dos últimos 7 dias da pessoa ativa (mantidos vivos durante
+/// a leitura).
+Future<List<IndicatorRecord>> _indicadores(ProviderContainer c) {
+  final provider = indicadoresProvider(ChartPeriod.week);
+  final sub = c.listen(provider, (_, _) {});
+  return c.read(provider.future).whenComplete(sub.close);
+}
+
 void _select(ProviderContainer c, String id) =>
     c.read(pacienteAtivoIdProvider.notifier).select(id);
 
@@ -111,7 +119,7 @@ void main() {
       _select(c, nova.id);
       expect(await _consultas(c), isEmpty);
       expect((await _medicacoes(c)).medicacoes, isEmpty);
-      expect(await c.read(indicadoresProvider.future), isEmpty);
+      expect(await _indicadores(c), isEmpty);
       expect(await c.read(refeicoesProvider.future), isEmpty);
       expect((await c.read(hidratacaoProvider.future)).intakeMl, 0);
       expect(await c.read(relatoriosProvider.future), isEmpty);
@@ -219,7 +227,7 @@ void main() {
 
     test('Indicadores', () async {
       final (c, _) = await _container();
-      final maria = await c.read(indicadoresProvider.future);
+      final maria = await _indicadores(c);
       expect(
         latestRecord(maria, IndicatorType.pressure)!.formattedValue,
         '126/80',
@@ -227,7 +235,7 @@ void main() {
       expect(latestRecord(maria, IndicatorType.glucose), isNotNull);
 
       _select(c, _jose);
-      final jose = await c.read(indicadoresProvider.future);
+      final jose = await _indicadores(c);
       expect(
         latestRecord(jose, IndicatorType.pressure)!.formattedValue,
         '121/77',

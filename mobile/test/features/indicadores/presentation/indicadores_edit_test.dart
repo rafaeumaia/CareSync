@@ -8,7 +8,6 @@ import 'package:go_router/go_router.dart';
 import 'package:caresync/core/router/route_paths.dart';
 import 'package:caresync/core/session/current_user.dart';
 import 'package:caresync/core/theme/app_theme.dart';
-import 'package:caresync/features/indicadores/data/indicadores_repository.dart';
 import 'package:caresync/features/indicadores/domain/indicador.dart';
 import 'package:caresync/features/indicadores/presentation/indicadores_screen.dart';
 import 'package:caresync/features/indicadores/presentation/widgets/indicator_card.dart';
@@ -24,10 +23,9 @@ import '../../../helpers/fake_session.dart';
 final _today = DateTime(2026, 10, 22);
 final _now = DateTime(2026, 10, 22, 10);
 
-/// [scoped] `true` usa um repositório por pessoa cuidada (troca de pessoa).
+/// Medições de demonstração da API falsa ([FakeIndicadoresRepository.demo]).
 Future<ProviderContainer> _pump(
   WidgetTester tester, {
-  bool scoped = false,
   Size size = const Size(390, 844),
   ThemeData? theme,
 }) async {
@@ -40,10 +38,6 @@ Future<ProviderContainer> _pump(
         ...signedIn(),
         currentDateProvider.overrideWithValue(_today),
         clockProvider.overrideWithValue(() => _now),
-        if (!scoped)
-          indicadoresRepositoryProvider.overrideWithValue(
-            InMemoryIndicadoresRepository(today: _today),
-          ),
       ],
       child: MaterialApp.router(
         theme: theme ?? AppTheme.light,
@@ -217,12 +211,12 @@ void main() {
       expect(find.text('$card ${type.unit}'), findsOneWidget);
       expect(_cardValue(tester, type), card);
       final saved = container
-          .read(indicadoresProvider)
+          .read(indicadoresProvider(ChartPeriod.week))
           .value!
           .firstWhere((r) => r.id == id);
       expect(saved.type, type);
-      expect(saved.recordedAt, DateTime(2026, 10, 22, 8)); // mantida
-      expect(saved.value, ys.first);
+      expect(saved.measuredAt, DateTime(2026, 10, 22, 8)); // mantida
+      expect(saved.mainValue, ys.first);
       expect(saved.diastolic, ys.length > 1 ? ys[1] : null);
 
       await _closeTopDialog(tester);
@@ -250,10 +244,10 @@ void main() {
     await _save(tester);
 
     final saved = container
-        .read(indicadoresProvider)
+        .read(indicadoresProvider(ChartPeriod.week))
         .value!
         .firstWhere((r) => r.id == 15);
-    expect(saved.recordedAt, DateTime(2026, 10, 20, 8));
+    expect(saved.measuredAt, DateTime(2026, 10, 20, 8));
     expect(saved.value, 36.5);
     expect(find.text('20/10/2026 às 08:00'), findsOneWidget);
     await _waitToasts(tester);
@@ -272,7 +266,7 @@ void main() {
     expect(find.text('Editar Indicador'), findsOneWidget);
     expect(
       container
-          .read(indicadoresProvider)
+          .read(indicadoresProvider(ChartPeriod.week))
           .value!
           .firstWhere((r) => r.id == 16)
           .value,
@@ -294,7 +288,7 @@ void main() {
     expect(_cardValue(tester, IndicatorType.glucose), '109');
     expect(
       container
-          .read(indicadoresProvider)
+          .read(indicadoresProvider(ChartPeriod.week))
           .value!
           .firstWhere((r) => r.id == 14)
           .value,
@@ -323,7 +317,10 @@ void main() {
 
     expect(find.text('Excluir esta medição?'), findsNothing);
     expect(find.byKey(const ValueKey('registro-indicador-14')), findsOneWidget);
-    expect(container.read(indicadoresProvider).value, hasLength(16));
+    expect(
+      container.read(indicadoresProvider(ChartPeriod.week)).value,
+      hasLength(16),
+    );
     expect(_cardValue(tester, IndicatorType.glucose), '109');
   });
 
@@ -339,7 +336,10 @@ void main() {
 
     expect(find.text('Medição excluída com sucesso!'), findsOneWidget);
     expect(find.byKey(const ValueKey('registro-indicador-14')), findsNothing);
-    expect(container.read(indicadoresProvider).value, hasLength(15));
+    expect(
+      container.read(indicadoresProvider(ChartPeriod.week)).value,
+      hasLength(15),
+    );
     // O card passa a mostrar a medição anterior (107, de ontem).
     expect(_cardValue(tester, IndicatorType.glucose), '107');
 
@@ -356,7 +356,7 @@ void main() {
     await tester.tap(find.text('Excluir'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Nenhuma medição registrada.'), findsOneWidget);
+    expect(find.text('Nenhuma medição nos últimos 7 dias.'), findsOneWidget);
     expect(_cardValue(tester, IndicatorType.weight), isNull);
     await _waitToasts(tester);
   });
@@ -364,7 +364,7 @@ void main() {
   testWidgets('Trocar a pessoa cuidada mantém as medições isoladas', (
     tester,
   ) async {
-    final container = await _pump(tester, scoped: true);
+    final container = await _pump(tester);
 
     // Maria: corrige a glicemia de hoje.
     await _openRecords(tester, IndicatorType.glucose);
@@ -383,7 +383,7 @@ void main() {
     expect(_cardValue(tester, IndicatorType.glucose), isNull);
     expect(_cardValue(tester, IndicatorType.weight), '81');
     await _openRecords(tester, IndicatorType.glucose);
-    expect(find.text('Nenhuma medição registrada.'), findsOneWidget);
+    expect(find.text('Nenhuma medição nos últimos 7 dias.'), findsOneWidget);
     await _closeTopDialog(tester);
     await _openRecords(tester, IndicatorType.weight);
     expect(find.byKey(const ValueKey('registro-indicador-16')), findsNothing);

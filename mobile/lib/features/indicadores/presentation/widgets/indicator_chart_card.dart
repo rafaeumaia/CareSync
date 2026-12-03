@@ -60,20 +60,20 @@ class IndicatorChartCard extends StatelessWidget {
         labels: [
           for (final r in records)
             period == ChartPeriod.week
-                ? formatShortWeekday(r.recordedAt)
-                : formatDdMm(r.recordedAt),
+                ? formatShortWeekday(r.measuredAt)
+                : formatDdMm(r.measuredAt),
         ],
         tooltipLabels: [
           for (final r in records)
-            '${formatDdMm(r.recordedAt)} '
-                '${formatHhMm(r.recordedAt.hour, r.recordedAt.minute)}',
+            '${formatDdMm(r.measuredAt)} '
+                '${formatHhMm(r.measuredAt.hour, r.measuredAt.minute)}',
         ],
         series: isPressure
             ? [
                 ChartSeries(
                   name: 'Sistólica',
                   color: colors.destructive,
-                  values: [for (final r in records) r.value],
+                  values: [for (final r in records) r.systolic!],
                 ),
                 ChartSeries(
                   name: 'Diastólica',
@@ -85,7 +85,7 @@ class IndicatorChartCard extends StatelessWidget {
                 ChartSeries(
                   name: type.label,
                   color: style.color,
-                  values: [for (final r in records) r.value],
+                  values: [for (final r in records) r.value!],
                 ),
               ],
       );
