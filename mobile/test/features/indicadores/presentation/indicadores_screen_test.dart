@@ -24,6 +24,7 @@ import 'package:caresync/features/indicadores/presentation/widgets/health_line_c
 import 'package:caresync/features/indicadores/presentation/widgets/indicator_card.dart';
 import 'package:caresync/features/indicadores/presentation/widgets/indicator_chart_card.dart';
 import 'package:caresync/features/indicadores/state/indicadores_providers.dart';
+import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 import 'package:caresync/features/relatorios/domain/health_report.dart';
 import 'package:caresync/features/relatorios/state/relatorios_providers.dart';
 import 'package:caresync/main.dart';
@@ -48,7 +49,8 @@ Future<ProviderContainer> _pumpIndicadores(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [signedIn(), 
+      overrides: [
+        ...signedIn(),
         currentDateProvider.overrideWithValue(_today),
         clockProvider.overrideWithValue(() => _now),
         indicadoresRepositoryProvider.overrideWithValue(
@@ -78,9 +80,13 @@ Future<ProviderContainer> _pumpIndicadores(
     ),
   );
   await tester.pumpAndSettle();
-  return ProviderScope.containerOf(
+  final container = ProviderScope.containerOf(
     tester.element(find.byType(IndicadoresScreen)),
   );
+  // Como no app (o Início carrega antes), a pessoa ativa já está definida.
+  container.read(pacienteAtivoIdProvider);
+  await tester.pumpAndSettle();
+  return container;
 }
 
 /// Deixa os toasts (4s) terminarem.
@@ -663,7 +669,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(ProviderScope(overrides: [signedIn()], child: const CareSyncApp()));
+    await tester.pumpWidget(
+      ProviderScope(overrides: [...signedIn()], child: const CareSyncApp()),
+    );
     final container = ProviderScope.containerOf(
       tester.element(find.byType(CareSyncApp)),
     );

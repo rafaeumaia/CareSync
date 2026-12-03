@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/data/paciente_scoped.dart';
@@ -66,8 +67,17 @@ class MedicacoesNotifier extends AsyncNotifier<List<Medicacao>> {
     final scheduler = ref.read(medicacaoReminderSchedulerProvider);
     final pacientesFuture = ref.read(pacientesProvider.future);
     final outras = <Medicacao>[];
-    for (final p in await pacientesFuture) {
-      if (p.id != activeId) outras.addAll(await store.of(p.id).fetchAll());
+    try {
+      for (final p in await pacientesFuture) {
+        if (p.id != activeId) outras.addAll(await store.of(p.id).fetchAll());
+      }
+    } on Object catch (error) {
+      // Lista de pessoas indisponível (ex.: sem conexão): mantém os
+      // lembretes das outras pessoas como estão.
+      debugPrint(
+        'Lembretes de medicação: pessoas indisponíveis (${error.runtimeType})',
+      );
+      return;
     }
     await scheduler.sync([...ativas, ...outras]);
   }

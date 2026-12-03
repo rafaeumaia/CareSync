@@ -1,32 +1,39 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/api/api_exception.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/date_formatters.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_dialog.dart';
+import '../../../../core/widgets/app_error_banner.dart';
 import '../../../../core/widgets/app_picker_field.dart';
 import '../../../../core/widgets/app_text_field.dart';
 import '../../../pacientes/domain/paciente.dart';
 
 /// Abre "Editar Perfil" (`PerfilScreen.tsx`): nome completo, data de
 /// nascimento, endereço e observações médicas, preenchidos com [paciente],
-/// e "Salvar Alterações".
+/// e "Salvar Alterações". Devolve `true` se as alterações foram salvas.
 ///
 /// No protótipo os campos alteravam o perfil a cada tecla (fechar o diálogo
 /// não desfazia nada). Aqui o diálogo edita uma cópia: só "Salvar
 /// Alterações" chama [onSave]; fechar pelo X, por fora ou pelo voltar
-/// descarta as alterações.
-Future<void> showEditarPerfilDialog({
+/// descarta as alterações. Durante o envio à API o botão mostra
+/// "Salvando..." (sem envio duplo); erros aparecem no diálogo, que continua
+/// aberto com o que foi digitado.
+Future<bool> showEditarPerfilDialog({
   required BuildContext context,
   required Paciente paciente,
   required DateTime today,
-  required ValueChanged<PacienteUpdate> onSave,
-}) {
-  return showAppDialog<void>(
+  required Future<void> Function(PacienteUpdate update) onSave,
+}) async {
+  final saved = await showAppDialog<bool>(
     context: context,
     title: 'Editar Perfil',
     builder: (_) =>
         _EditarPerfilFields(paciente: paciente, today: today, onSave: onSave),
   );
+  return saved ?? false;
 }
 
 class _EditarPerfilFields extends StatefulWidget {
@@ -38,7 +45,7 @@ class _EditarPerfilFields extends StatefulWidget {
 
   final Paciente paciente;
   final DateTime today;
-  final ValueChanged<PacienteUpdate> onSave;
+  final Future<void> Function(PacienteUpdate update) onSave;
 
   @override
   State<_EditarPerfilFields> createState() => _EditarPerfilFieldsState();
@@ -51,6 +58,9 @@ class _EditarPerfilFieldsState extends State<_EditarPerfilFields> {
     text: widget.paciente.observations,
   );
   late DateTime? _birthDate = widget.paciente.birthDate;
+  var _submitting = false;
+  Map<String, String> _fieldErrors = const {};
+  String? _error;
 
   @override
   void dispose() {
@@ -61,6 +71,7 @@ class _EditarPerfilFieldsState extends State<_EditarPerfilFields> {
   }
 
   Future<void> _pickBirthDate() async {
+    if (_submitting) return;
     final picked = await showDatePicker(
       context: context,
       initialDate: _birthDate ?? DateTime(widget.today.year - 70),
@@ -71,16 +82,37 @@ class _EditarPerfilFieldsState extends State<_EditarPerfilFields> {
     if (picked != null && mounted) setState(() => _birthDate = picked);
   }
 
-  void _save() {
-    Navigator.of(context).pop();
-    widget.onSave(
-      PacienteUpdate(
-        name: _name.text.trim(),
-        birthDate: _birthDate,
-        address: _address.text.trim(),
-        observations: _observations.text.trim(),
-      ),
-    );
+  Future<void> _save() async {
+    if (_submitting) return;
+    setState(() {
+      _submitting = true;
+      _fieldErrors = const {};
+      _error = null;
+    });
+    try {
+      await widget.onSave(
+        PacienteUpdate(
+          name: _name.text.trim(),
+          birthDate: _birthDate,
+          address: _address.text.trim(),
+          observations: _observations.text.trim(),
+        ),
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } on Object catch (error) {
+      if (!mounted) return;
+      final errors = formErrorsFor(error, const {
+        'full_name': 'name',
+        'birth_date': 'birthDate',
+        'address': 'address',
+        'medical_notes': 'observations',
+      }, notFound: 'Esta pessoa cuidada não está mais disponível.');
+      setState(() {
+        _submitting = false;
+        _fieldErrors = errors.fields;
+        _error = errors.general;
+      });
+    }
   }
 
   @override
@@ -101,6 +133,7 @@ class _EditarPerfilFieldsState extends State<_EditarPerfilFields> {
             keyboardType: TextInputType.name,
             textCapitalization: TextCapitalization.words,
             textInputAction: TextInputAction.next,
+            errorText: _fieldErrors['name'],
           ),
           gap,
           AppPickerField(
@@ -110,6 +143,18 @@ class _EditarPerfilFieldsState extends State<_EditarPerfilFields> {
             icon: 'calendar',
             onTap: _pickBirthDate,
           ),
+          if (_fieldErrors['birthDate'] case final error?)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                error,
+                style: AppTypography.inter(
+                  size: 14,
+                  lineHeight: 20,
+                  color: context.careSyncColors.destructive,
+                ),
+              ),
+            ),
           gap,
           AppTextField(
             label: 'Endereço',
@@ -117,6 +162,7 @@ class _EditarPerfilFieldsState extends State<_EditarPerfilFields> {
             controller: _address,
             textCapitalization: TextCapitalization.sentences,
             textInputAction: TextInputAction.next,
+            errorText: _fieldErrors['address'],
           ),
           gap,
           AppTextField(
@@ -124,9 +170,19 @@ class _EditarPerfilFieldsState extends State<_EditarPerfilFields> {
             variant: AppInputVariant.multiline,
             controller: _observations,
             textCapitalization: TextCapitalization.sentences,
+            errorText: _fieldErrors['observations'],
           ),
+          if (_error case final error?) ...[
+            gap,
+            AppErrorBanner(message: error),
+          ],
           gap,
-          AppButton(label: 'Salvar Alterações', height: 36, onPressed: _save),
+          AppButton(
+            label: _submitting ? 'Salvando...' : 'Salvar Alterações',
+            height: 36,
+            loading: _submitting,
+            onPressed: _save,
+          ),
         ],
       ),
     );

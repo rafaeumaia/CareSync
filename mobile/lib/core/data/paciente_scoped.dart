@@ -15,9 +15,14 @@ class PacienteScoped<R> {
   final R Function(String pacienteId) _create;
   final _byPaciente = <String, R>{};
 
-  /// O repositório da pessoa [pacienteId].
-  R of(String pacienteId) =>
-      _byPaciente.putIfAbsent(pacienteId, () => _create(pacienteId));
+  /// O repositório da pessoa [pacienteId] (o id da API, em texto). Sem
+  /// pessoa ativa (conta sem pessoas cuidadas, ou a lista ainda
+  /// carregando), um repositório vazio provisório, enquanto a feature não
+  /// usa a API.
+  R of(String? pacienteId) {
+    final key = pacienteId ?? '';
+    return _byPaciente.putIfAbsent(key, () => _create(key));
+  }
 }
 
 /// Um [PacienteScoped] da conta logada: trocar de conta (logout e login de

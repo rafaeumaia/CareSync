@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/api/api_providers.dart';
 import '../../../core/session/current_user.dart';
+import '../../../core/storage/active_care_recipient_store.dart';
 import '../data/auth_api.dart';
 import '../data/auth_repository.dart';
 import '../data/legal_documents_repository.dart';
@@ -66,14 +67,29 @@ class AuthController extends Notifier<AuthState> {
     state = Authenticated(user);
   }
 
-  /// Sai: encerra no servidor quando possível e sempre limpa a sessão local.
-  /// Os dados em memória da conta são descartados com ela
-  /// ([sessionAccountIdProvider]).
+  /// Sai: encerra no servidor quando possível e sempre limpa a sessão local,
+  /// inclusive a pessoa cuidada escolhida no aparelho. Os dados em memória
+  /// da conta são descartados com ela ([sessionAccountIdProvider]).
   Future<void> logout() async {
+    final accountId = switch (state) {
+      Authenticated(:final user) => user.id,
+      _ => null,
+    };
     try {
       await _repository.logout();
     } finally {
+      if (accountId != null) await _clearActiveCareRecipient(accountId);
       state = const Unauthenticated();
+    }
+  }
+
+  Future<void> _clearActiveCareRecipient(String accountId) async {
+    try {
+      await ref.read(activeCareRecipientStoreProvider).clear(accountId);
+    } on Object catch (error) {
+      debugPrint(
+        'Sessão: preferência local não apagada (${error.runtimeType}).',
+      );
     }
   }
 

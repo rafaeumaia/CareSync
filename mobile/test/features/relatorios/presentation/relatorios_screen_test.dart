@@ -51,7 +51,8 @@ Future<(FakePdfExporter, ProviderContainer)> _pump(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [signedIn(), 
+      overrides: [
+        ...signedIn(),
         pdfFileExporterProvider.overrideWithValue(exporter),
         pdfPageViewBuilderProvider.overrideWithValue(fakePdfPageView),
         clockProvider.overrideWithValue(() => _now),
@@ -458,7 +459,8 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [signedIn(), 
+        overrides: [
+          ...signedIn(),
           localNotificationGatewayProvider.overrideWithValue(
             FakeNotificationGateway(),
           ),

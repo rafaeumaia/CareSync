@@ -29,7 +29,10 @@ Future<ProviderContainer> _pumpApp(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [authRepositoryProvider.overrideWithValue(repository)],
+      overrides: [
+        authRepositoryProvider.overrideWithValue(repository),
+        ...demoPacientes(),
+      ],
       child: const CareSyncApp(),
     ),
   );

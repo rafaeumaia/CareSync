@@ -51,7 +51,8 @@ Future<(_FakeDialer, ProviderContainer)> _pump(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [signedIn(), 
+      overrides: [
+        ...signedIn(),
         currentDateProvider.overrideWithValue(_today),
         phoneDialerProvider.overrideWithValue(dialer),
       ],
@@ -350,7 +351,8 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [signedIn(), 
+        overrides: [
+          ...signedIn(),
           localNotificationGatewayProvider.overrideWithValue(
             FakeNotificationGateway(),
           ),

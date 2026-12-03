@@ -10,6 +10,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/phone_input_formatter.dart';
 import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/app_error_banner.dart';
 import '../../../core/widgets/app_checkbox.dart';
 import '../../../core/widgets/app_dialog.dart';
 import '../../../core/widgets/app_text_field.dart';
@@ -19,7 +20,6 @@ import '../domain/documento_legal.dart';
 import '../domain/signup.dart';
 import '../state/auth_providers.dart';
 import 'login_screen.dart' show isValidHtmlEmail;
-import 'widgets/auth_error_banner.dart';
 import 'widgets/auth_scroll_layout.dart';
 import 'widgets/legal_document_dialog.dart';
 import 'widgets/onboarding_page_indicator.dart';
@@ -444,7 +444,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
         ),
         if (_submitError != null) ...[
           gap,
-          AuthErrorBanner(message: _submitError!),
+          AppErrorBanner(message: _submitError!),
           const SizedBox(height: 24),
         ] else
           // `space-y-4` do aceite + `mt-6` do botão (inline, sem colapso).

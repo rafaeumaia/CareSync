@@ -1,157 +1,118 @@
+import '../../../core/api/api_client.dart';
 import '../domain/paciente.dart';
 
-/// Contrato de acesso às pessoas cuidadas e aos vínculos com as contas.
+/// Contrato de acesso às pessoas cuidadas da conta logada e aos contatos de
+/// emergência delas.
 ///
 /// Fonte única desses dados no app (seletor do Início, Perfil e
-/// identificação nos relatórios). Hoje implementado em memória por
-/// [InMemoryPacienteRepository]; a implementação definitiva consumirá a API
-/// Django (CLAUDE.md), sem banco local como fonte principal.
+/// identificação nos relatórios). A API só devolve as pessoas com vínculo
+/// com a conta autenticada; falhas chegam como `ApiException`.
 abstract interface class PacienteRepository {
-  /// Pessoas cuidadas vinculadas à conta [userId], na ordem do vínculo.
-  Future<List<Paciente>> fetchForUser(String userId);
+  /// Pessoas cuidadas ativas (não arquivadas) da conta, na ordem da API.
+  Future<List<Paciente>> list();
 
-  /// Uma pessoa cuidada; nula se não existir.
-  Future<Paciente?> fetch(String id);
+  /// Uma pessoa cuidada.
+  Future<Paciente> fetch(String id);
 
-  /// Cadastra uma pessoa e a vincula à conta [userId] com o [papel].
-  Future<Paciente> add({
-    required String userId,
-    required PapelCuidado papel,
-    required PacienteDraft draft,
-  });
+  /// Cadastra uma pessoa; a conta logada passa a gerenciá-la.
+  Future<Paciente> create(PacienteDraft draft);
 
   /// Altera só a pessoa [id].
   Future<Paciente> update(String id, PacienteUpdate update);
-}
 
-/// Pessoas cuidadas fictícias, enquanto não há API.
-abstract final class PacientesMock {
-  /// Do protótipo (`PerfilScreen.tsx`).
-  static const mariaId = 'paciente-maria';
+  /// Arquiva a pessoa [id] (sai da lista; os dados são mantidos).
+  Future<Paciente> archive(String id);
 
-  /// Segunda pessoa, para testar a troca de contexto.
-  static const joseId = 'paciente-jose';
+  /// Contatos de emergência da pessoa [pacienteId], na ordem da API.
+  Future<List<ContatoEmergencia>> listContacts(String pacienteId);
 
-  static final maria = Paciente(
-    id: mariaId,
-    name: 'Maria da Silva Santos',
-    birthDate: DateTime(1947, 3, 15),
-    address: 'Rua das Flores, 123 - Centro',
-    conditions: const ['Hipertensão', 'Diabetes tipo 2'],
-    emergencyContacts: const [
-      ContatoEmergencia(name: 'João Silva (Filho)', phone: '(11) 98765-4321'),
-      ContatoEmergencia(name: 'Ana Santos (Filha)', phone: '(11) 98765-1234'),
-    ],
-    observations: 'Alergia a dipirona. Prefere medicamentos pela manhã.',
+  Future<ContatoEmergencia> addContact(
+    String pacienteId,
+    ContatoEmergenciaDraft draft,
   );
 
-  static final jose = Paciente(
-    id: joseId,
-    name: 'José Pereira Lima',
-    birthDate: DateTime(1944, 8, 2),
-    address: 'Av. Brasil, 500 - Jardim América',
-    conditions: const ['Artrose'],
-    emergencyContacts: const [
-      ContatoEmergencia(name: 'Carla Lima (Filha)', phone: '(21) 99876-5432'),
-    ],
-    observations: 'Usa bengala para caminhar.',
+  Future<ContatoEmergencia> updateContact(
+    String pacienteId,
+    int contactId,
+    ContatoEmergenciaDraft draft,
   );
+
+  Future<void> deleteContact(String pacienteId, int contactId);
 }
 
-/// Repositório em memória: as pessoas fictícias vinculadas à conta
-/// fictícia do app. As alterações duram enquanto o app estiver aberto.
-class InMemoryPacienteRepository implements PacienteRepository {
-  InMemoryPacienteRepository({
-    List<Paciente>? pacientes,
-    List<VinculoCuidado>? vinculos,
-  }) : _pacientes = {
-         for (final p in pacientes ?? [PacientesMock.maria, PacientesMock.jose])
-           p.id: p,
-       },
-       _vinculos = [
-         ...vinculos ??
-             const [
-               VinculoCuidado(
-                 userId: 'usuario-1',
-                 pacienteId: PacientesMock.mariaId,
-                 papel: PapelCuidado.familiar,
-               ),
-               VinculoCuidado(
-                 userId: 'usuario-1',
-                 pacienteId: PacientesMock.joseId,
-                 papel: PapelCuidado.familiar,
-               ),
-             ],
-       ];
+/// Pessoas cuidadas e contatos pela API Django (`/care-recipients/`).
+class ApiPacienteRepository implements PacienteRepository {
+  const ApiPacienteRepository(this._client);
 
-  /// As pessoas de demonstração (Maria e José) vinculadas à conta
-  /// [userId]. Enquanto as features não usam a API, toda conta logada as
-  /// recebe, num armazenamento só dela.
-  factory InMemoryPacienteRepository.forAccount(String userId) =>
-      InMemoryPacienteRepository(
-        vinculos: [
-          VinculoCuidado(
-            userId: userId,
-            pacienteId: PacientesMock.mariaId,
-            papel: PapelCuidado.familiar,
-          ),
-          VinculoCuidado(
-            userId: userId,
-            pacienteId: PacientesMock.joseId,
-            papel: PapelCuidado.familiar,
-          ),
-        ],
-      );
+  final ApiClient _client;
 
-  final Map<String, Paciente> _pacientes;
-  final List<VinculoCuidado> _vinculos;
-  var _nextId = 1;
+  static String _recipient(String id) => 'care-recipients/$id/';
+  static String _contacts(String id) => '${_recipient(id)}emergency-contacts/';
+
+  static Paciente _paciente(dynamic json) =>
+      Paciente.fromJson(json as Map<String, dynamic>);
+
+  static ContatoEmergencia _contato(dynamic json) =>
+      ContatoEmergencia.fromJson(json as Map<String, dynamic>);
 
   @override
-  Future<List<Paciente>> fetchForUser(String userId) async => [
-    for (final v in _vinculos)
-      if (v.userId == userId && _pacientes[v.pacienteId] != null)
-        _pacientes[v.pacienteId]!,
+  Future<List<Paciente>> list() async => [
+    for (final item in await _client.get('care-recipients/') as List)
+      _paciente(item),
   ];
 
   @override
-  Future<Paciente?> fetch(String id) async => _pacientes[id];
+  Future<Paciente> fetch(String id) async =>
+      _paciente(await _client.get(_recipient(id)));
 
   @override
-  Future<Paciente> add({
-    required String userId,
-    required PapelCuidado papel,
-    required PacienteDraft draft,
-  }) async {
-    final paciente = Paciente(
-      id: 'paciente-novo-${_nextId++}',
-      name: draft.name,
-      birthDate: draft.birthDate,
-      address: '',
-      conditions: const [],
-      emergencyContacts: const [],
-      observations: '',
-    );
-    _pacientes[paciente.id] = paciente;
-    _vinculos.add(
-      VinculoCuidado(userId: userId, pacienteId: paciente.id, papel: papel),
-    );
-    return paciente;
-  }
+  Future<Paciente> create(PacienteDraft draft) async =>
+      _paciente(await _client.post('care-recipients/', data: draft.toJson()));
 
   @override
-  Future<Paciente> update(String id, PacienteUpdate update) async {
-    final current = _pacientes[id];
-    if (current == null) throw StateError('Pessoa cuidada $id não encontrada');
-    return _pacientes[id] = Paciente(
-      id: id,
-      name: update.name,
-      birthDate: update.birthDate,
-      address: update.address,
-      conditions: current.conditions,
-      emergencyContacts: current.emergencyContacts,
-      observations: update.observations,
-      photoUrl: current.photoUrl,
-    );
-  }
+  Future<Paciente> update(String id, PacienteUpdate update) async =>
+      _paciente(await _client.patch(_recipient(id), data: update.toJson()));
+
+  @override
+  Future<Paciente> archive(String id) async =>
+      _paciente(await _client.post('${_recipient(id)}archive/'));
+
+  @override
+  Future<List<ContatoEmergencia>> listContacts(String pacienteId) async => [
+    for (final item in await _client.get(_contacts(pacienteId)) as List)
+      _contato(item),
+  ];
+
+  @override
+  Future<ContatoEmergencia> addContact(
+    String pacienteId,
+    ContatoEmergenciaDraft draft,
+  ) async =>
+      _contato(await _client.post(_contacts(pacienteId), data: draft.toJson()));
+
+  @override
+  Future<ContatoEmergencia> updateContact(
+    String pacienteId,
+    int contactId,
+    ContatoEmergenciaDraft draft,
+  ) async => _contato(
+    await _client.patch(
+      '${_contacts(pacienteId)}$contactId/',
+      data: draft.toJson(),
+    ),
+  );
+
+  @override
+  Future<void> deleteContact(String pacienteId, int contactId) =>
+      _client.delete('${_contacts(pacienteId)}$contactId/');
+}
+
+/// Ids das pessoas de demonstração do protótipo (Maria e José). Os
+/// repositórios em memória das outras features (Consultas, Medicamentos,
+/// Indicadores, Alimentação e Início) ainda guardam os dados iniciais do
+/// protótipo sob estes ids; as pessoas reais (UUIDs da API) começam sem
+/// dados nessas features até cada uma ser conectada à API.
+abstract final class PacientesMock {
+  static const mariaId = 'paciente-maria';
+  static const joseId = 'paciente-jose';
 }

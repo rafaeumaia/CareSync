@@ -54,7 +54,9 @@ sealed class ApiException implements Exception {
 /// Sem conexão (ou servidor inalcançável).
 final class NetworkException extends ApiException {
   const NetworkException()
-    : super('Sem conexão com o servidor. Verifique a internet e tente novamente.');
+    : super(
+        'Sem conexão com o servidor. Verifique a internet e tente novamente.',
+      );
 }
 
 final class TimeoutApiException extends ApiException {
@@ -144,6 +146,47 @@ final class ServerException extends ApiException {
 }
 
 final class UnknownApiException extends ApiException {
-  const UnknownApiException()
-    : super('Algo deu errado. Tente novamente.');
+  const UnknownApiException() : super('Algo deu errado. Tente novamente.');
+}
+
+/// Mensagem para o usuário de qualquer erro, nunca texto técnico. [notFound]
+/// substitui a mensagem genérica do 404 (ex.: "Esta pessoa não está mais
+/// disponível.").
+String userMessageFor(Object error, {String? notFound}) => switch (error) {
+  NotFoundException() when notFound != null => notFound,
+  ValidationException(nonFieldErrors: [final first, ...]) => first,
+  ApiException(:final message) => message,
+  _ => const UnknownApiException().message,
+};
+
+/// Erros de um envio prontos para um formulário: [fields] liga cada campo da
+/// API ao campo do formulário (`{'full_name': 'name'}`). Erros de campos
+/// sem lugar no formulário, gerais ou de rede vão para `general`.
+({Map<String, String> fields, String? general}) formErrorsFor(
+  Object error,
+  Map<String, String> fields, {
+  String? notFound,
+}) {
+  if (error is! ValidationException) {
+    return (
+      fields: const {},
+      general: userMessageFor(error, notFound: notFound),
+    );
+  }
+  final mapped = <String, String>{};
+  String? unplaced;
+  for (final MapEntry(key: apiField, value: messages)
+      in error.fieldErrors.entries) {
+    if (messages.isEmpty) continue;
+    final formField = fields[apiField];
+    if (formField != null) {
+      mapped[formField] ??= messages.first;
+    } else {
+      unplaced ??= messages.first;
+    }
+  }
+  final general = error.nonFieldErrors.isNotEmpty
+      ? error.nonFieldErrors.first
+      : unplaced ?? (mapped.isEmpty ? error.message : null);
+  return (fields: mapped, general: general);
 }

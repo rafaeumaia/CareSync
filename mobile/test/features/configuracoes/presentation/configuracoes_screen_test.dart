@@ -36,7 +36,8 @@ Future<ProviderContainer> _openSettings(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [signedIn(), 
+      overrides: [
+        ...signedIn(),
         localNotificationGatewayProvider.overrideWithValue(
           FakeNotificationGateway(),
         ),

@@ -16,6 +16,8 @@ import 'package:caresync/features/indicadores/state/indicadores_providers.dart';
 import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 
+import '../../../helpers/fake_session.dart';
+
 /// Quinta-feira, 22/10/2026, 10:00. Medições de exemplo da Maria (ids):
 /// pressão 1–7 (7 = hoje, 126/80), glicemia 8–14 (14 = hoje, 109),
 /// temperatura 15 (36.5) e peso 16 (72.5). José: pressão 101–104 e peso 105.
@@ -35,6 +37,7 @@ Future<ProviderContainer> _pump(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        ...signedIn(),
         currentDateProvider.overrideWithValue(_today),
         clockProvider.overrideWithValue(() => _now),
         if (!scoped)

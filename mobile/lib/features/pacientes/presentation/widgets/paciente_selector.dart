@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/api/api_exception.dart';
 import '../../../../core/session/current_user.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
@@ -8,6 +9,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/date_formatters.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_dialog.dart';
+import '../../../../core/widgets/app_error_banner.dart';
 import '../../../../core/widgets/app_header.dart';
 import '../../../../core/widgets/app_picker_field.dart';
 import '../../../../core/widgets/app_text_field.dart';
@@ -19,15 +21,47 @@ import '../../state/pacientes_providers.dart';
 /// "Cuidando de Maria da Silva Santos ▾" (14px: rótulo em
 /// `muted-foreground`, nome em `primary` 600 e a seta de 16px). Tocar abre
 /// a escolha da pessoa cuidada.
+///
+/// Enquanto a lista da API carrega, uma linha discreta; com falha,
+/// "Tentar novamente"; sem pessoas cuidadas, "Adicionar pessoa cuidada"
+/// (abre o cadastro), no mesmo estilo.
 class PacienteAtivoSelector extends ConsumerWidget {
   const PacienteAtivoSelector({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.careSyncColors;
-    final paciente = ref.watch(pacienteAtivoProvider);
-    if (paciente == null) return const SizedBox.shrink();
     final small = AppTypography.inter(size: 14, lineHeight: 20);
+    final pacientes = ref.watch(pacientesProvider);
+    final paciente = ref.watch(pacienteAtivoProvider);
+
+    if (paciente == null) {
+      if (!pacientes.hasValue && pacientes.hasError && !pacientes.isLoading) {
+        return _SelectorLine(
+          key: const ValueKey('pacientes-erro'),
+          label: 'Não foi possível carregar. ',
+          action: 'Tentar novamente',
+          icon: 'refresh-cw',
+          semanticLabel:
+              'Não foi possível carregar as pessoas cuidadas. Tentar novamente',
+          onTap: () => ref.read(pacientesProvider.notifier).reload(),
+        );
+      }
+      if (pacientes.value?.isEmpty ?? false) {
+        return _SelectorLine(
+          key: const ValueKey('pacientes-vazio'),
+          action: 'Adicionar pessoa cuidada',
+          icon: 'plus',
+          semanticLabel: 'Adicionar pessoa cuidada',
+          onTap: () => showAdicionarPacienteDialog(context: context, ref: ref),
+        );
+      }
+      return Text(
+        'Carregando pessoas cuidadas...',
+        key: const ValueKey('pacientes-carregando'),
+        style: small.copyWith(color: colors.mutedForeground),
+      );
+    }
 
     return Semantics(
       button: true,
@@ -63,9 +97,62 @@ class PacienteAtivoSelector extends ConsumerWidget {
   }
 }
 
+/// Linha do seletor sem pessoa ativa: [label] em `muted-foreground` e
+/// [action] em `primary` 600 com o ícone de 16px, como "Cuidando de".
+class _SelectorLine extends StatelessWidget {
+  const _SelectorLine({
+    super.key,
+    this.label = '',
+    required this.action,
+    required this.icon,
+    required this.semanticLabel,
+    required this.onTap,
+  });
+
+  final String label;
+  final String action;
+  final String icon;
+  final String semanticLabel;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.careSyncColors;
+    final small = AppTypography.inter(size: 14, lineHeight: 20);
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Row(
+          children: [
+            if (label.isNotEmpty)
+              Text(label, style: small.copyWith(color: colors.mutedForeground)),
+            Flexible(
+              child: Text(
+                action,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: small.copyWith(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            LucideIcon(icon, size: 16, color: colors.primary),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Diálogo "Pessoa cuidada": as pessoas da conta (a ativa com borda
 /// `primary` e check) e "Adicionar pessoa cuidada". Escolher uma pessoa a
-/// torna ativa em todo o app.
+/// torna ativa em todo o app (e a escolha fica salva no aparelho).
 Future<void> showEscolherPacienteDialog({
   required BuildContext context,
   required WidgetRef ref,
@@ -238,13 +325,15 @@ class _PacienteOption extends StatelessWidget {
 }
 
 /// Diálogo "Adicionar pessoa cuidada": nome completo e data de nascimento
-/// (ambos obrigatórios: "Adicionar" só habilita com os dois). Ao adicionar,
-/// a pessoa passa a ser a ativa e aparece o toast.
+/// (ambos obrigatórios: "Adicionar" só habilita com os dois). O diálogo
+/// fica aberto durante o envio à API ("Adicionando...", sem envio duplo) e
+/// mostra os erros nele; com sucesso, fecha, a pessoa passa a ser a ativa e
+/// aparece o toast.
 Future<void> showAdicionarPacienteDialog({
   required BuildContext context,
   required WidgetRef ref,
-}) {
-  return showAppDialog<void>(
+}) async {
+  final added = await showAppDialog<bool>(
     context: context,
     title: 'Adicionar pessoa cuidada',
     builder: (_) => _AdicionarPacienteFields(
@@ -252,19 +341,21 @@ Future<void> showAdicionarPacienteDialog({
       onAdd: (draft) async {
         final paciente = await ref.read(pacientesProvider.notifier).add(draft);
         ref.read(pacienteAtivoIdProvider.notifier).select(paciente.id);
-        if (context.mounted) {
-          showAppSuccessToast(context, 'Pessoa cuidada adicionada!');
-        }
       },
     ),
   );
+  if ((added ?? false) && context.mounted) {
+    showAppSuccessToast(context, 'Pessoa cuidada adicionada!');
+  }
 }
 
 class _AdicionarPacienteFields extends StatefulWidget {
   const _AdicionarPacienteFields({required this.today, required this.onAdd});
 
   final DateTime today;
-  final ValueChanged<PacienteDraft> onAdd;
+
+  /// Envia à API; lança `ApiException` em caso de erro.
+  final Future<void> Function(PacienteDraft draft) onAdd;
 
   @override
   State<_AdicionarPacienteFields> createState() =>
@@ -274,6 +365,9 @@ class _AdicionarPacienteFields extends StatefulWidget {
 class _AdicionarPacienteFieldsState extends State<_AdicionarPacienteFields> {
   final _name = TextEditingController();
   DateTime? _birthDate;
+  var _submitting = false;
+  Map<String, String> _fieldErrors = const {};
+  String? _error;
 
   @override
   void initState() {
@@ -288,6 +382,7 @@ class _AdicionarPacienteFieldsState extends State<_AdicionarPacienteFields> {
   }
 
   Future<void> _pickBirthDate() async {
+    if (_submitting) return;
     final picked = await showDatePicker(
       context: context,
       initialDate: _birthDate ?? DateTime(widget.today.year - 70),
@@ -296,6 +391,30 @@ class _AdicionarPacienteFieldsState extends State<_AdicionarPacienteFields> {
       helpText: 'Data de nascimento',
     );
     if (picked != null && mounted) setState(() => _birthDate = picked);
+  }
+
+  Future<void> _submit(PacienteDraft draft) async {
+    if (_submitting) return;
+    setState(() {
+      _submitting = true;
+      _fieldErrors = const {};
+      _error = null;
+    });
+    try {
+      await widget.onAdd(draft);
+      if (mounted) Navigator.of(context).pop(true);
+    } on Object catch (error) {
+      if (!mounted) return;
+      final errors = formErrorsFor(error, const {
+        'full_name': 'name',
+        'birth_date': 'birthDate',
+      });
+      setState(() {
+        _submitting = false;
+        _fieldErrors = errors.fields;
+        _error = errors.general;
+      });
+    }
   }
 
   @override
@@ -317,6 +436,7 @@ class _AdicionarPacienteFieldsState extends State<_AdicionarPacienteFields> {
             keyboardType: TextInputType.name,
             textCapitalization: TextCapitalization.words,
             textInputAction: TextInputAction.done,
+            errorText: _fieldErrors['name'],
           ),
           const SizedBox(height: 16),
           AppPickerField(
@@ -326,20 +446,34 @@ class _AdicionarPacienteFieldsState extends State<_AdicionarPacienteFields> {
             icon: 'calendar',
             onTap: _pickBirthDate,
           ),
+          if (_fieldErrors['birthDate'] case final error?)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                error,
+                style: AppTypography.inter(
+                  size: 14,
+                  lineHeight: 20,
+                  color: context.careSyncColors.destructive,
+                ),
+              ),
+            ),
+          if (_error case final error?) ...[
+            const SizedBox(height: 16),
+            AppErrorBanner(message: error),
+          ],
           const SizedBox(height: 16),
           AppButton(
-            label: 'Adicionar',
+            label: _submitting ? 'Adicionando...' : 'Adicionar',
             height: 36,
+            loading: _submitting,
             onPressed: valid
-                ? () {
-                    Navigator.of(context).pop();
-                    widget.onAdd(
-                      PacienteDraft(
-                        name: _name.text.trim(),
-                        birthDate: birthDate,
-                      ),
-                    );
-                  }
+                ? () => _submit(
+                    PacienteDraft(
+                      name: _name.text.trim(),
+                      birthDate: birthDate,
+                    ),
+                  )
                 : null,
           ),
         ],

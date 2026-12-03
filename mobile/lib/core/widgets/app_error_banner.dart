@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_typography.dart';
-import '../../../../core/widgets/lucide_icon.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_typography.dart';
+import 'lucide_icon.dart';
 
-/// Faixa de erro dos formulários de autenticação (Login e Cadastro): fundo
-/// `destructive` a 10%, cantos de 10px, ícone de alerta de 16px e texto de
-/// 14px em `destructive`. Anunciada a leitores de tela.
-class AuthErrorBanner extends StatelessWidget {
-  const AuthErrorBanner({super.key, required this.message});
+/// Faixa de erro dos formulários (Login, Cadastro e diálogos que enviam
+/// dados à API): fundo `destructive` a 10%, cantos de 10px, ícone de alerta
+/// de 16px e texto de 14px em `destructive`. Anunciada a leitores de tela.
+class AppErrorBanner extends StatelessWidget {
+  const AppErrorBanner({super.key, required this.message});
 
   final String message;
 

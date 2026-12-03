@@ -41,7 +41,10 @@ void main() {
     final auth = FakeAuthRepository();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [authRepositoryProvider.overrideWithValue(auth)],
+        overrides: [
+          authRepositoryProvider.overrideWithValue(auth),
+          ...demoPacientes(),
+        ],
         child: const CareSyncApp(),
       ),
     );

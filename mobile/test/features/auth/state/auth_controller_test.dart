@@ -15,6 +15,7 @@ import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 
 import '../../../helpers/fake_auth_repository.dart';
+import '../../../helpers/fake_session.dart';
 
 const _ana = CurrentUser(
   id: 'conta-ana',
@@ -31,7 +32,10 @@ const _bruno = CurrentUser(
 
 ProviderContainer _container(FakeAuthRepository repository) {
   final container = ProviderContainer(
-    overrides: [authRepositoryProvider.overrideWithValue(repository)],
+    overrides: [
+      authRepositoryProvider.overrideWithValue(repository),
+      ...demoPacientes(),
+    ],
   );
   addTearDown(container.dispose);
   return container;
@@ -169,6 +173,9 @@ void main() {
       await auth.logout();
       repo.user = _bruno;
       await auth.login(email: 'bruno@example.com', password: 'y');
+      // Até a lista da conta B chegar, nada da conta A aparece.
+      expect(c.read(pacienteAtivoIdProvider), isNull);
+      await c.read(pacientesProvider.future);
 
       expect(c.read(currentUserProvider).name, 'Bruno Costa');
       // A pessoa ativa volta à inicial (não herda a escolha da Ana).

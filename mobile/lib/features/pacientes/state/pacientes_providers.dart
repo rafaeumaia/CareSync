@@ -1,88 +1,207 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/api/api_providers.dart';
 import '../../../core/session/current_user.dart';
+import '../../../core/storage/active_care_recipient_store.dart';
 import '../data/paciente_repository.dart';
 import '../domain/paciente.dart';
 
-/// Repositório das pessoas cuidadas da conta logada (em memória, com as
-/// pessoas de demonstração). Trocar pela implementação HTTP
-/// (`/care-recipients/`) na integração das features.
+/// Pessoas cuidadas e contatos de emergência pela API.
 final pacienteRepositoryProvider = Provider<PacienteRepository>(
-  (ref) => InMemoryPacienteRepository.forAccount(
-    ref.watch(sessionAccountIdProvider) ?? '',
-  ),
+  (ref) => ApiPacienteRepository(ref.watch(apiClientProvider)),
 );
 
-/// Pessoas cuidadas da conta atual, na ordem do vínculo.
+/// Pessoas cuidadas ativas da conta logada, na ordem da API. Trocar de conta
+/// (logout e login de outra) recarrega a lista; sem sessão, a lista é vazia
+/// e nada é pedido à API.
 final pacientesProvider =
     AsyncNotifierProvider<PacientesNotifier, List<Paciente>>(
       PacientesNotifier.new,
+      retry: _semRepeticao,
     );
+
+/// Falhas da API aparecem na hora, com "Tentar novamente" (sem as novas
+/// tentativas automáticas do Riverpod, que manteriam a tela carregando).
+Duration? _semRepeticao(int retryCount, Object error) => null;
 
 class PacientesNotifier extends AsyncNotifier<List<Paciente>> {
   PacienteRepository get _repository => ref.read(pacienteRepositoryProvider);
 
   @override
-  Future<List<Paciente>> build() => ref
-      .watch(pacienteRepositoryProvider)
-      .fetchForUser(ref.watch(currentUserProvider).id);
+  Future<List<Paciente>> build() async {
+    if (ref.watch(sessionAccountIdProvider) == null) return const [];
+    return ref.watch(pacienteRepositoryProvider).list();
+  }
 
-  /// Cadastra uma pessoa vinculada à conta atual (com o papel do tipo da
-  /// conta) e a devolve.
+  List<Paciente> get _items => state.value ?? const [];
+
+  /// Recarrega a lista (ex.: "Tentar novamente" depois de uma falha).
+  void reload() => ref.invalidateSelf();
+
+  /// Cadastra uma pessoa vinculada à conta atual e a devolve. Lança
+  /// `ApiException` (a lista não muda).
   Future<Paciente> add(PacienteDraft draft) async {
-    final user = ref.read(currentUserProvider);
-    final paciente = await _repository.add(
-      userId: user.id,
-      papel: PapelCuidado.values.byName(user.tipo.name),
-      draft: draft,
-    );
-    state = AsyncData([...?state.value, paciente]);
+    final paciente = await _repository.create(draft);
+    state = AsyncData([..._items, paciente]);
     return paciente;
   }
 
-  /// Altera só a pessoa [id] (Perfil).
+  /// Altera só a pessoa [id] (Perfil). Com erro, a lista não muda.
   Future<Paciente> save(String id, PacienteUpdate update) async {
     final updated = await _repository.update(id, update);
-    state = AsyncData([
-      for (final p in state.value ?? const <Paciente>[])
-        p.id == id ? updated : p,
-    ]);
+    state = AsyncData([for (final p in _items) p.id == id ? updated : p]);
     return updated;
   }
+
+  /// Arquiva a pessoa [id]: ela sai da lista (e, se era a ativa, outra
+  /// pessoa passa a ser a ativa).
+  Future<void> archive(String id) async {
+    await _repository.archive(id);
+    state = AsyncData([
+      for (final p in _items)
+        if (p.id != id) p,
+    ]);
+  }
 }
 
-/// Pessoa selecionada ao abrir o app. Enquanto não há API, a primeira pessoa
-/// fictícia; depois, virá da conta (ex.: a última escolhida).
-final pacienteInicialIdProvider = Provider<String>(
-  (ref) => PacientesMock.mariaId,
-);
+/// A pessoa que a conta [accountId] escolheu da última vez neste aparelho
+/// (preferência local).
+String? _escolhaSalva(Ref ref, String accountId) {
+  try {
+    return ref.read(activeCareRecipientStoreProvider).read(accountId);
+  } on Object catch (error) {
+    // Preferência indisponível: começa pela primeira pessoa da lista.
+    debugPrint('Pessoa ativa: preferência não lida (${error.runtimeType}).');
+    return null;
+  }
+}
 
-/// Id da pessoa cuidada ativa: fonte única da seleção. Todas as features
-/// (Consultas, Medicamentos, Indicadores, Alimentação, Relatórios, Início e
-/// Perfil) mostram só os dados desta pessoa.
-final pacienteAtivoIdProvider = NotifierProvider<PacienteAtivoNotifier, String>(
-  PacienteAtivoNotifier.new,
-);
+/// A pessoa escolhida nesta sessão (nula até a primeira troca); volta a nula
+/// ao trocar de conta.
+final _escolhaNaSessaoProvider =
+    NotifierProvider<_EscolhaNaSessaoNotifier, String?>(
+      _EscolhaNaSessaoNotifier.new,
+    );
 
-class PacienteAtivoNotifier extends Notifier<String> {
-  /// A seleção é preferência local e da conta: trocar de conta volta à
-  /// pessoa inicial.
+class _EscolhaNaSessaoNotifier extends Notifier<String?> {
   @override
-  String build() {
+  String? build() {
     ref.watch(sessionAccountIdProvider);
-    return ref.watch(pacienteInicialIdProvider);
+    return null;
   }
 
-  void select(String pacienteId) => state = pacienteId;
+  /// Guarda a escolha e a salva no aparelho (sem esperar a gravação).
+  void select(String pacienteId) {
+    state = pacienteId;
+    final accountId = ref.read(sessionAccountIdProvider);
+    if (accountId == null) return;
+    Future.sync(
+      () => ref
+          .read(activeCareRecipientStoreProvider)
+          .write(accountId, pacienteId),
+    ).catchError((Object error) {
+      debugPrint('Pessoa ativa: preferência não salva (${error.runtimeType}).');
+    });
+  }
 }
 
-/// A pessoa cuidada ativa (nula enquanto a lista carrega).
+/// Id (UUID) da pessoa cuidada ativa: fonte única da seleção. Todas as
+/// features (Consultas, Medicamentos, Indicadores, Alimentação, Relatórios,
+/// Início e Perfil) mostram só os dados desta pessoa.
+///
+/// É a escolha salva no aparelho, se a pessoa ainda estiver na lista da
+/// API; senão, a primeira da lista. Nula enquanto a lista carrega ou se a
+/// conta não tem pessoas cuidadas.
+final pacienteAtivoIdProvider =
+    NotifierProvider<PacienteAtivoNotifier, String?>(PacienteAtivoNotifier.new);
+
+class PacienteAtivoNotifier extends Notifier<String?> {
+  @override
+  String? build() {
+    final pacientes = _daContaAtual(ref.watch(pacientesProvider))?.value;
+    if (pacientes == null) return null;
+    final accountId = ref.watch(sessionAccountIdProvider);
+    final wanted =
+        ref.watch(_escolhaNaSessaoProvider) ??
+        (accountId == null ? null : _escolhaSalva(ref, accountId));
+    if (wanted != null && pacientes.any((p) => p.id == wanted)) return wanted;
+    return pacientes.isEmpty ? null : pacientes.first.id;
+  }
+
+  /// Torna [pacienteId] a pessoa ativa e salva a escolha no aparelho.
+  void select(String pacienteId) {
+    state = pacienteId;
+    ref.read(_escolhaNaSessaoProvider.notifier).select(pacienteId);
+  }
+}
+
+/// A pessoa cuidada ativa (nula enquanto a lista carrega ou sem pessoas).
 final pacienteAtivoProvider = Provider<Paciente?>((ref) {
   final id = ref.watch(pacienteAtivoIdProvider);
-  final pacientes = ref.watch(pacientesProvider).value;
+  final pacientes = _daContaAtual(ref.watch(pacientesProvider))?.value;
   if (pacientes == null) return null;
   for (final p in pacientes) {
     if (p.id == id) return p;
   }
   return null;
 });
+
+/// [value] se ele for da conta atual. Trocar de conta recarrega a lista
+/// (`isReloading`) mantendo o valor anterior, que é da outra conta: até a
+/// recarga terminar, nada é mostrado. "Tentar novamente" (`isRefreshing`)
+/// não é troca de conta.
+AsyncData<T>? _daContaAtual<T>(AsyncValue<T> value) =>
+    !value.hasValue || value.isReloading ? null : AsyncData(value.requireValue);
+
+/// Contatos de emergência da pessoa [pacienteId], na ordem da API. Liberados
+/// ao sair do Perfil (a próxima abertura busca de novo).
+final contatosEmergenciaProvider = AsyncNotifierProvider.autoDispose
+    .family<ContatosEmergenciaNotifier, List<ContatoEmergencia>, String>(
+      ContatosEmergenciaNotifier.new,
+      retry: _semRepeticao,
+    );
+
+class ContatosEmergenciaNotifier
+    extends AsyncNotifier<List<ContatoEmergencia>> {
+  ContatosEmergenciaNotifier(this.pacienteId);
+
+  final String pacienteId;
+
+  PacienteRepository get _repository => ref.read(pacienteRepositoryProvider);
+
+  @override
+  Future<List<ContatoEmergencia>> build() {
+    ref.watch(sessionAccountIdProvider);
+    return ref.watch(pacienteRepositoryProvider).listContacts(pacienteId);
+  }
+
+  List<ContatoEmergencia> get _items => state.value ?? const [];
+
+  void reload() => ref.invalidateSelf();
+
+  /// Os métodos abaixo lançam `ApiException`; com erro, a lista não muda.
+  Future<void> add(ContatoEmergenciaDraft draft) async {
+    final contato = await _repository.addContact(pacienteId, draft);
+    state = AsyncData([..._items, contato]);
+  }
+
+  Future<void> save(int contactId, ContatoEmergenciaDraft draft) async {
+    final updated = await _repository.updateContact(
+      pacienteId,
+      contactId,
+      draft,
+    );
+    state = AsyncData([
+      for (final c in _items) c.id == contactId ? updated : c,
+    ]);
+  }
+
+  Future<void> delete(int contactId) async {
+    await _repository.deleteContact(pacienteId, contactId);
+    state = AsyncData([
+      for (final c in _items)
+        if (c.id != contactId) c,
+    ]);
+  }
+}

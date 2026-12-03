@@ -13,6 +13,7 @@ import 'package:caresync/features/consultas/domain/consulta.dart';
 import 'package:caresync/features/indicadores/data/indicadores_repository.dart';
 import 'package:caresync/features/indicadores/domain/indicador.dart';
 import 'package:caresync/features/medicacoes/data/medicacao_repository.dart';
+import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 import 'package:caresync/features/relatorios/data/health_report_content.dart';
 import 'package:caresync/features/relatorios/data/health_report_data_source.dart';
 import 'package:caresync/features/relatorios/data/health_report_pdf_builder.dart';
@@ -508,12 +509,14 @@ void main() {
     test('Notifier: gerar adiciona à lista com os dados reais', () async {
       final container = ProviderContainer(
         overrides: [
-          signedIn(),
+          ...signedIn(),
           clockProvider.overrideWithValue(() => _now),
           healthReportDataSourceProvider.overrideWithValue(_dataSource()),
         ],
       );
       addTearDown(container.dispose);
+      // A pessoa ativa vem da lista de pessoas da conta.
+      await container.read(pacientesProvider.future);
       expect(await container.read(relatoriosProvider.future), isEmpty);
 
       final report = await container

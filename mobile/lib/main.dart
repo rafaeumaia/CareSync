@@ -1,13 +1,40 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/router/app_router.dart';
+import 'core/storage/active_care_recipient_store.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_mode_provider.dart';
 
-void main() {
-  runApp(const ProviderScope(child: CareSyncApp()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(
+    ProviderScope(
+      overrides: [
+        activeCareRecipientStoreProvider.overrideWithValue(
+          await _activeCareRecipientStore(),
+        ),
+      ],
+      child: const CareSyncApp(),
+    ),
+  );
+}
+
+/// A pessoa cuidada ativa fica nas preferências do aparelho, carregadas uma
+/// vez aqui. Sem elas, a escolha vale só até fechar o app.
+Future<ActiveCareRecipientStore> _activeCareRecipientStore() async {
+  try {
+    return SharedPreferencesActiveCareRecipientStore(
+      await SharedPreferencesWithCache.create(
+        cacheOptions: const SharedPreferencesWithCacheOptions(),
+      ),
+    );
+  } on Object catch (error) {
+    debugPrint('Preferências indisponíveis (${error.runtimeType}).');
+    return InMemoryActiveCareRecipientStore();
+  }
 }
 
 class CareSyncApp extends ConsumerWidget {

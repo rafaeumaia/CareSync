@@ -30,7 +30,8 @@ Future<void> _pumpApp(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [signedIn(), 
+      overrides: [
+        ...signedIn(),
         localNotificationGatewayProvider.overrideWithValue(
           FakeNotificationGateway(),
         ),
@@ -204,7 +205,8 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [signedIn(), 
+          overrides: [
+            ...signedIn(),
             currentDateProvider.overrideWithValue(_today),
             todayProvider.overrideWithValue(_today),
           ],

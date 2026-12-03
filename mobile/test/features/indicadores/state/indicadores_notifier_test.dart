@@ -4,16 +4,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:caresync/core/session/current_user.dart';
 import 'package:caresync/features/indicadores/domain/indicador.dart';
 import 'package:caresync/features/indicadores/state/indicadores_providers.dart';
+import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
+
+import '../../../helpers/fake_session.dart';
 
 void main() {
   final today = DateTime(2026, 10, 22);
   late ProviderContainer container;
 
-  setUp(() {
+  setUp(() async {
     container = ProviderContainer(
-      overrides: [currentDateProvider.overrideWithValue(today)],
+      overrides: [...signedIn(), currentDateProvider.overrideWithValue(today)],
     );
     addTearDown(container.dispose);
+    // A pessoa ativa (Maria) vem da lista de pessoas da conta.
+    await container.read(pacientesProvider.future);
   });
 
   Future<List<IndicatorRecord>> load() =>

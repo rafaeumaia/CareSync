@@ -121,15 +121,22 @@ extension on AppHealthReportDataSource {
     final repository = paciente;
     final id = pacienteId;
     if (repository == null || id == null) return null;
-    final found = await repository.fetch(id);
-    return found == null ? null : reportPatientFrom(found, today);
+    final (found, contacts) = await (
+      repository.fetch(id),
+      repository.listContacts(id),
+    ).wait;
+    return reportPatientFrom(found, today, contacts: contacts);
   }
 }
 
 /// Identificação do paciente para o PDF, só com o que foi informado: sem
 /// nome, o bloco é omitido; campos vazios (endereço, observações...) não
 /// aparecem.
-ReportPatient? reportPatientFrom(Paciente paciente, DateTime today) {
+ReportPatient? reportPatientFrom(
+  Paciente paciente,
+  DateTime today, {
+  List<ContatoEmergencia> contacts = const [],
+}) {
   final name = paciente.name.trim();
   if (name.isEmpty) return null;
   final birthDate = paciente.birthDate;
@@ -138,10 +145,13 @@ ReportPatient? reportPatientFrom(Paciente paciente, DateTime today) {
     for (final c in paciente.conditions)
       if (c.trim().isNotEmpty) c.trim(),
   ];
-  final contacts = [
-    for (final c in paciente.emergencyContacts)
+  final contactLines = [
+    for (final c in contacts)
       if (c.name.trim().isNotEmpty || c.phone.trim().isNotEmpty)
-        [c.name.trim(), c.phone.trim()].where((s) => s.isNotEmpty).join(' — '),
+        [
+          c.displayName.trim(),
+          c.formattedPhone,
+        ].where((s) => s.isNotEmpty).join(' — '),
   ];
   return ReportPatient(
     name: name,
@@ -151,7 +161,8 @@ ReportPatient? reportPatientFrom(Paciente paciente, DateTime today) {
       if (paciente.address.trim().isNotEmpty)
         'Endereço': paciente.address.trim(),
       if (conditions.isNotEmpty) 'Condições de saúde': conditions.join(', '),
-      if (contacts.isNotEmpty) 'Contatos de emergência': contacts.join('\n'),
+      if (contactLines.isNotEmpty)
+        'Contatos de emergência': contactLines.join('\n'),
       if (paciente.observations.trim().isNotEmpty)
         'Observações médicas': paciente.observations.trim(),
     },

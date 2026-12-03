@@ -16,6 +16,8 @@ import 'package:caresync/features/consultas/presentation/widgets/consulta_cards.
 import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 
+import '../../../helpers/fake_session.dart';
+
 Future<void> _pumpConsultas(
   WidgetTester tester, {
   required DateTime today,
@@ -27,7 +29,7 @@ Future<void> _pumpConsultas(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [currentDateProvider.overrideWithValue(today)],
+      overrides: [...signedIn(), currentDateProvider.overrideWithValue(today)],
       child: MaterialApp.router(
         theme: theme ?? AppTheme.light,
         // Mesmo locale do app (seletores em pt-BR, relógio de 24h).

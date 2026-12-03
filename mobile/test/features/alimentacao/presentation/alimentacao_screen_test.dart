@@ -398,7 +398,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(ProviderScope(overrides: [signedIn()], child: const CareSyncApp()));
+    await tester.pumpWidget(
+      ProviderScope(overrides: [...signedIn()], child: const CareSyncApp()),
+    );
     final container = ProviderScope.containerOf(
       tester.element(find.byType(CareSyncApp)),
     );

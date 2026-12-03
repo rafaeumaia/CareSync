@@ -7,8 +7,9 @@ import '../domain/dashboard_summary.dart';
 /// Resumo do Início da pessoa cuidada ativa. Trocar pela implementação HTTP
 /// quando a API Django existir.
 final dashboardRepositoryProvider = Provider<DashboardRepository>(
-  (ref) =>
-      MockDashboardRepository(pacienteId: ref.watch(pacienteAtivoIdProvider)),
+  (ref) => MockDashboardRepository(
+    pacienteId: ref.watch(pacienteAtivoIdProvider) ?? '',
+  ),
 );
 
 final dashboardSummaryProvider = FutureProvider<DashboardSummary>(

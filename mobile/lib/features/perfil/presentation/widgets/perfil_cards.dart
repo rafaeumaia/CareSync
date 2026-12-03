@@ -4,7 +4,9 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/date_formatters.dart';
+import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_icon_action_button.dart';
 import '../../../../core/widgets/app_titled_card.dart';
 import '../../../../core/widgets/lucide_icon.dart';
 import '../../../../core/widgets/tinted_icon_circle.dart';
@@ -237,15 +239,33 @@ class PerfilCondicoesCard extends StatelessWidget {
 /// padding de 12px — nome (16px/500) e telefone (14px, `muted-foreground`)
 /// à esquerda e, à direita, o botão de ligar (círculo `success` de 40px com
 /// telefone branco de 20px). Contatos a 12px um do outro (`space-y-3`).
+///
+/// Os contatos vêm da API: enquanto carregam ([loading]) ou com falha
+/// ([errorMessage], com "Tentar novamente" em [onRetry]), uma linha no
+/// lugar da lista. Para quem gerencia a pessoa, cada contato ganha editar
+/// e excluir (os botões de ícone dos cards de Consultas) e o card termina
+/// com "Adicionar contato" (outline, como "Adicionar pessoa cuidada").
 class PerfilContatosCard extends StatelessWidget {
   const PerfilContatosCard({
     super.key,
     required this.contacts,
     required this.onCall,
+    this.loading = false,
+    this.errorMessage,
+    this.onRetry,
+    this.onAdd,
+    this.onEdit,
+    this.onDelete,
   });
 
   final List<ContatoEmergencia> contacts;
   final ValueChanged<ContatoEmergencia> onCall;
+  final bool loading;
+  final String? errorMessage;
+  final VoidCallback? onRetry;
+  final VoidCallback? onAdd;
+  final ValueChanged<ContatoEmergencia>? onEdit;
+  final ValueChanged<ContatoEmergencia>? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -259,7 +279,26 @@ class PerfilContatosCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (contacts.isEmpty)
+          if (loading)
+            Text(
+              'Carregando contatos...',
+              key: const ValueKey('contatos-carregando'),
+              style: _small(colors.mutedForeground),
+            )
+          else if (errorMessage case final message?) ...[
+            Text(message, style: _small(colors.mutedForeground)),
+            if (onRetry case final retry?) ...[
+              const SizedBox(height: 12),
+              AppButton(
+                key: const ValueKey('contatos-tentar-novamente'),
+                label: 'Tentar novamente',
+                icon: 'refresh-cw',
+                height: 36,
+                variant: AppButtonVariant.outline,
+                onPressed: retry,
+              ),
+            ],
+          ] else if (contacts.isEmpty)
             Text(
               'Nenhum contato cadastrado.',
               style: _small(colors.mutedForeground),
@@ -280,7 +319,7 @@ class PerfilContatosCard extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          contacts[i].name,
+                          contacts[i].displayName,
                           style: AppTypography.inter(
                             size: 16,
                             lineHeight: 24,
@@ -289,16 +328,32 @@ class PerfilContatosCard extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          contacts[i].phone,
+                          contacts[i].formattedPhone,
                           style: _small(colors.mutedForeground),
                         ),
                       ],
                     ),
                   ),
+                  if (onEdit case final edit?)
+                    AppIconActionButton(
+                      key: ValueKey('editar-contato-${contacts[i].id}'),
+                      icon: 'pen',
+                      color: colors.mutedForeground,
+                      semanticLabel: 'Editar ${contacts[i].name}',
+                      onTap: () => edit(contacts[i]),
+                    ),
+                  if (onDelete case final delete?)
+                    AppIconActionButton(
+                      key: ValueKey('excluir-contato-${contacts[i].id}'),
+                      icon: 'trash-2',
+                      color: colors.destructive,
+                      semanticLabel: 'Excluir ${contacts[i].name}',
+                      onTap: () => delete(contacts[i]),
+                    ),
                   const SizedBox(width: 8),
                   Semantics(
                     button: true,
-                    label: 'Ligar para ${contacts[i].name}',
+                    label: 'Ligar para ${contacts[i].displayName}',
                     excludeSemantics: true,
                     child: GestureDetector(
                       key: ValueKey('ligar-$i'),
@@ -322,6 +377,16 @@ class PerfilContatosCard extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+          ],
+          if (onAdd case final add?) ...[
+            const SizedBox(height: 12),
+            AppButton(
+              label: 'Adicionar contato',
+              icon: 'plus',
+              height: 36,
+              variant: AppButtonVariant.outline,
+              onPressed: add,
             ),
           ],
         ],

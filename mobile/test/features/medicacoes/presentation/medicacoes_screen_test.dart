@@ -39,7 +39,8 @@ Future<FakeNotificationGateway> _pumpMedicacoes(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [signedIn(), 
+      overrides: [
+        ...signedIn(),
         localNotificationGatewayProvider.overrideWithValue(gateway),
         if (repository != null)
           medicacaoRepositoryProvider.overrideWithValue(repository),
@@ -83,33 +84,41 @@ Finder _unmarkButton(int id) => find.byKey(ValueKey('desmarcar-tomado-$id'));
 Finder _deleteButton(int id) => find.byKey(ValueKey('excluir-medicacao-$id'));
 
 Finder _inCard(int id, Finder finder) => find.descendant(
-      of: find.byKey(ValueKey('medicacao-$id')),
-      matching: finder,
-    );
+  of: find.byKey(ValueKey('medicacao-$id')),
+  matching: finder,
+);
 
 Color _pillColor(WidgetTester tester, int id) => tester
     .widget<LucideIcon>(_inCard(id, find.byType(LucideIcon)).first)
     .color!;
 
 AppButton _addButton(WidgetTester tester) => tester.widget<AppButton>(
-      find.widgetWithText(AppButton, 'Adicionar Medicação'),
-    );
+  find.widgetWithText(AppButton, 'Adicionar Medicação'),
+);
 
 /// Lido dentro dos testes: o tema usa `google_fonts`, que exige a binding.
 CareSyncColors get _colors => AppTheme.light.extension<CareSyncColors>()!;
 
 void main() {
-  testWidgets('Mostra header, medicações do protótipo e card informativo',
-      (tester) async {
+  testWidgets('Mostra header, medicações do protótipo e card informativo', (
+    tester,
+  ) async {
     await _pumpMedicacoes(tester);
 
     expect(find.text('Minhas Medicações'), findsOneWidget);
     expect(find.text('Gerencie os medicamentos diários'), findsOneWidget);
 
     for (final text in [
-      'Losartana', '50mg', '08:00',
-      'Metformina', '850mg', '14:00', '2x ao dia',
-      'Sinvastatina', '20mg', '21:00',
+      'Losartana',
+      '50mg',
+      '08:00',
+      'Metformina',
+      '850mg',
+      '14:00',
+      '2x ao dia',
+      'Sinvastatina',
+      '20mg',
+      '21:00',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
@@ -139,8 +148,7 @@ void main() {
     expect(gateway.permissionRequests, 1);
   });
 
-  testWidgets('Marcar, desmarcar e marcar de novo, com toasts',
-      (tester) async {
+  testWidgets('Marcar, desmarcar e marcar de novo, com toasts', (tester) async {
     await _pumpMedicacoes(tester);
 
     void expectNotTaken() {
@@ -217,8 +225,9 @@ void main() {
     expect(gateway.scheduled.containsKey(2), isTrue);
   });
 
-  testWidgets('Excluir: Confirmar remove, cancela o lembrete e mostra toast',
-      (tester) async {
+  testWidgets('Excluir: Confirmar remove, cancela o lembrete e mostra toast', (
+    tester,
+  ) async {
     final gateway = await _pumpMedicacoes(tester);
     expect(gateway.scheduled.containsKey(2), isTrue);
 
@@ -250,8 +259,9 @@ void main() {
     await _waitToasts(tester);
   });
 
-  testWidgets('Toasts se empilham e podem ser arrastados para cima',
-      (tester) async {
+  testWidgets('Toasts se empilham e podem ser arrastados para cima', (
+    tester,
+  ) async {
     await _pumpMedicacoes(tester);
 
     await tester.tap(_markButton(2));
@@ -273,8 +283,9 @@ void main() {
     await _waitToasts(tester);
   });
 
-  testWidgets('FAB abre "Adicionar Medicação" e adicionar insere na lista',
-      (tester) async {
+  testWidgets('FAB abre "Adicionar Medicação" e adicionar insere na lista', (
+    tester,
+  ) async {
     await _pumpMedicacoes(tester);
 
     await tester.tap(find.bySemanticsLabel('Adicionar medicação'));
@@ -368,8 +379,9 @@ void main() {
     expect(find.byType(LembreteInfoCard), findsOneWidget);
   });
 
-  testWidgets('Voltar leva ao Início; BottomNav sem aba ativa leva às abas',
-      (tester) async {
+  testWidgets('Voltar leva ao Início; BottomNav sem aba ativa leva às abas', (
+    tester,
+  ) async {
     await _pumpMedicacoes(tester);
 
     expect(
@@ -387,8 +399,9 @@ void main() {
     expect(find.text('Dashboard stub'), findsOneWidget);
   });
 
-  testWidgets('Tela pequena e tema escuro: sem overflow e com rolagem',
-      (tester) async {
+  testWidgets('Tela pequena e tema escuro: sem overflow e com rolagem', (
+    tester,
+  ) async {
     await _pumpMedicacoes(
       tester,
       size: const Size(320, 568),
@@ -412,13 +425,16 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('App real: Dashboard → Medicações → voltar ao Dashboard',
-      (tester) async {
+  testWidgets('App real: Dashboard → Medicações → voltar ao Dashboard', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(ProviderScope(overrides: [signedIn()], child: const CareSyncApp()));
+    await tester.pumpWidget(
+      ProviderScope(overrides: [...signedIn()], child: const CareSyncApp()),
+    );
     final container = ProviderScope.containerOf(
       tester.element(find.byType(CareSyncApp)),
     );

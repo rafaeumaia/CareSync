@@ -7,10 +7,10 @@ import '../../../core/api/api_exception.dart';
 import '../../../core/router/route_paths.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/app_error_banner.dart';
 import '../../../core/widgets/app_text_field.dart';
 import '../../../core/widgets/app_text_link.dart';
 import '../state/auth_providers.dart';
-import 'widgets/auth_error_banner.dart';
 import 'widgets/auth_scroll_layout.dart';
 
 /// Login do CareSync (PROJECT_SPEC.md, seção 2 — "Login").
@@ -175,7 +175,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
           const SizedBox(height: 40),
           if (_error != null) ...[
-            AuthErrorBanner(message: _error!),
+            AppErrorBanner(message: _error!),
             const SizedBox(height: 16),
           ],
           AppButton(

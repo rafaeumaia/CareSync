@@ -21,24 +21,27 @@ import 'package:caresync/features/relatorios/domain/health_report.dart';
 import 'package:caresync/features/relatorios/state/relatorios_providers.dart';
 
 import '../../../helpers/fake_notification_gateway.dart';
+import '../../../helpers/fake_paciente_repository.dart';
 import '../../../helpers/fake_pdf.dart';
 import '../../../helpers/fake_session.dart';
 
 final _today = DateTime(2026, 11, 30);
 final _now = DateTime(2026, 11, 30, 14, 5);
 
-/// App inteiro em memória, com a Maria (A) ativa ao começar.
-(ProviderContainer, FakeNotificationGateway) _container() {
+/// App inteiro em memória, com a Maria (A) ativa ao começar (a lista de
+/// pessoas já carregada).
+Future<(ProviderContainer, FakeNotificationGateway)> _container() async {
   final gateway = FakeNotificationGateway();
   final container = ProviderContainer(
     overrides: [
       currentDateProvider.overrideWithValue(_today),
       clockProvider.overrideWithValue(() => _now),
       localNotificationGatewayProvider.overrideWithValue(gateway),
-      signedIn(),
+      ...signedIn(),
     ],
   );
   addTearDown(container.dispose);
+  await container.read(pacientesProvider.future);
   return (container, gateway);
 }
 
@@ -53,7 +56,7 @@ void main() {
 
   group('Conta e pessoas cuidadas', () {
     test('A conta vê as duas pessoas vinculadas; Maria começa ativa', () async {
-      final (c, _) = _container();
+      final (c, _) = await _container();
       final pacientes = await c.read(pacientesProvider.future);
       expect(pacientes.map((p) => p.name), [
         'Maria da Silva Santos',
@@ -66,32 +69,8 @@ void main() {
       expect(c.read(pacienteAtivoProvider)!.name, 'José Pereira Lima');
     });
 
-    test('Vínculos: cada conta vê só as suas pessoas', () async {
-      final repository = InMemoryPacienteRepository(
-        vinculos: const [
-          VinculoCuidado(
-            userId: 'usuario-1',
-            pacienteId: _maria,
-            papel: PapelCuidado.familiar,
-          ),
-          VinculoCuidado(
-            userId: 'usuario-2',
-            pacienteId: _jose,
-            papel: PapelCuidado.profissional,
-          ),
-        ],
-      );
-      expect((await repository.fetchForUser('usuario-1')).map((p) => p.id), [
-        _maria,
-      ]);
-      expect((await repository.fetchForUser('usuario-2')).map((p) => p.id), [
-        _jose,
-      ]);
-      expect(await repository.fetchForUser('outro'), isEmpty);
-    });
-
     test('Cadastrar pessoa: vinculada à conta, sem dados inventados', () async {
-      final (c, _) = _container();
+      final (c, _) = await _container();
       await c.read(pacientesProvider.future);
       final nova = await c
           .read(pacientesProvider.notifier)
@@ -110,7 +89,7 @@ void main() {
       expect(nova.ageOn(_today), 76);
       expect(nova.address, isEmpty);
       expect(nova.conditions, isEmpty);
-      expect(nova.emergencyContacts, isEmpty);
+      expect(await c.read(contatosEmergenciaProvider(nova.id).future), isEmpty);
 
       // Sem dados de saúde até que sejam registrados.
       _select(c, nova.id);
@@ -126,7 +105,7 @@ void main() {
     });
 
     test('Editar o perfil de uma pessoa não altera a outra', () async {
-      final (c, _) = _container();
+      final (c, _) = await _container();
       await c.read(pacientesProvider.future);
       _select(c, _jose);
       await c
@@ -152,7 +131,7 @@ void main() {
 
   group('Dados separados por pessoa', () {
     test('Consultas', () async {
-      final (c, _) = _container();
+      final (c, _) = await _container();
       List<String> doctors(List<Consulta> l) => [for (final x in l) x.doctor];
 
       expect(doctors(await c.read(consultasProvider.future)), [
@@ -188,7 +167,7 @@ void main() {
     });
 
     test('Medicamentos (e lembretes de todas as pessoas)', () async {
-      final (c, gateway) = _container();
+      final (c, gateway) = await _container();
       List<String> names(List<Medicacao> l) => [for (final x in l) x.name];
 
       expect(names(await c.read(medicacoesProvider.future)), [
@@ -219,7 +198,7 @@ void main() {
     });
 
     test('Indicadores', () async {
-      final (c, _) = _container();
+      final (c, _) = await _container();
       final maria = await c.read(indicadoresProvider.future);
       expect(
         latestRecord(maria, IndicatorType.pressure)!.formattedValue,
@@ -245,7 +224,7 @@ void main() {
     });
 
     test('Alimentação e hidratação', () async {
-      final (c, _) = _container();
+      final (c, _) = await _container();
       expect((await c.read(refeicoesProvider.future)).length, 4);
       expect((await c.read(hidratacaoProvider.future)).intakeMl, 1200);
       await c.read(hidratacaoProvider.notifier).addAgua(300);
@@ -265,7 +244,7 @@ void main() {
     });
 
     test('Início (resumo do dia)', () async {
-      final (c, _) = _container();
+      final (c, _) = await _container();
       final maria = await c.read(dashboardSummaryProvider.future);
       expect(maria.tasks.first.title, 'Losartana 50mg');
       _select(c, _jose);
@@ -279,7 +258,7 @@ void main() {
 
   group('Relatórios', () {
     test('O PDF usa só os dados e a identificação da pessoa ativa', () async {
-      final (c, _) = _container();
+      final (c, _) = await _container();
       // Até o fim de dezembro, para incluir a consulta agendada do José.
       final request = HealthReportRequest(
         period: ReportPeriod(
@@ -336,10 +315,10 @@ void main() {
           birthDate: null,
           address: '   ',
           conditions: ['', 'Asma'],
-          emergencyContacts: [ContatoEmergencia(name: '', phone: '')],
           observations: '',
         ),
         _today,
+        contacts: const [ContatoEmergencia(id: 9, name: '', phone: '')],
       )!;
       expect(patient.name, 'Helena');
       expect(patient.details, {'Condições de saúde': 'Asma'});
@@ -352,7 +331,6 @@ void main() {
             birthDate: DateTime(1950),
             address: 'Rua',
             conditions: const [],
-            emergencyContacts: const [],
             observations: '',
           ),
           _today,
@@ -360,7 +338,11 @@ void main() {
         isNull,
       );
 
-      final maria = reportPatientFrom(PacientesMock.maria, _today)!;
+      final maria = reportPatientFrom(
+        demoMaria,
+        _today,
+        contacts: demoContatosMaria,
+      )!;
       expect(maria.details, {
         'Idade': '79 anos',
         'Data de nascimento': '15/03/1947',
@@ -381,7 +363,6 @@ void main() {
         birthDate: date,
         address: '',
         conditions: const [],
-        emergencyContacts: const [],
         observations: '',
       );
       expect(born(DateTime(1947, 3, 15)).ageOn(_today), 79);

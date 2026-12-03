@@ -16,6 +16,8 @@ import 'package:caresync/features/alimentacao/state/alimentacao_providers.dart';
 import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 
+import '../../../helpers/fake_session.dart';
+
 final _today = DateTime(2026, 12, 1);
 
 /// [scoped] `true` usa um repositório por pessoa cuidada (troca de pessoa).
@@ -31,6 +33,7 @@ Future<ProviderContainer> _pump(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        ...signedIn(),
         currentDateProvider.overrideWithValue(_today),
         if (!scoped)
           alimentacaoRepositoryProvider.overrideWithValue(

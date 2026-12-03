@@ -83,7 +83,7 @@ Future<void> _pumpDashboard(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        signedIn(),
+        ...signedIn(),
         todayProvider.overrideWithValue(DateTime(2025, 10, 27)),
       ],
       child: MaterialApp.router(

@@ -6,17 +6,20 @@ import 'package:caresync/features/medicacoes/data/medicacao_repository.dart';
 import 'package:caresync/features/medicacoes/domain/medicacao.dart';
 import 'package:caresync/features/medicacoes/domain/medicacao_reminder.dart';
 import 'package:caresync/features/medicacoes/state/medicacoes_providers.dart';
+import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 
 import '../../../helpers/fake_notification_gateway.dart';
+import '../../../helpers/fake_session.dart';
 
 void main() {
   late FakeNotificationGateway gateway;
   late ProviderContainer container;
 
-  setUp(() {
+  setUp(() async {
     gateway = FakeNotificationGateway();
     container = ProviderContainer(
       overrides: [
+        ...signedIn(),
         localNotificationGatewayProvider.overrideWithValue(gateway),
         medicacaoRepositoryProvider.overrideWithValue(
           InMemoryMedicacaoRepository(),
@@ -24,6 +27,8 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
+    // Maria (ativa) e José: as pessoas da conta.
+    await container.read(pacientesProvider.future);
   });
 
   MedicacoesNotifier notifier() => container.read(medicacoesProvider.notifier);
@@ -70,8 +75,7 @@ void main() {
     expect(await notifier().delete(2), isNull);
   });
 
-  test('Marcar, desmarcar e marcar de novo, sem estados duplicados',
-      () async {
+  test('Marcar, desmarcar e marcar de novo, sem estados duplicados', () async {
     await load();
 
     expect(await notifier().setTaken(2, taken: true), isTrue);
