@@ -9,13 +9,12 @@ import 'package:caresync/core/session/current_user.dart';
 import 'package:caresync/core/theme/app_colors.dart';
 import 'package:caresync/core/theme/app_theme.dart';
 import 'package:caresync/core/widgets/app_badge.dart';
-import 'package:caresync/features/consultas/data/consulta_repository.dart';
-import 'package:caresync/features/consultas/domain/consulta.dart';
 import 'package:caresync/features/consultas/presentation/consultas_screen.dart';
 import 'package:caresync/features/consultas/presentation/widgets/consulta_cards.dart';
 import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 
+import '../../../helpers/fake_consulta_repository.dart';
 import '../../../helpers/fake_session.dart';
 
 Future<void> _pumpConsultas(
@@ -190,6 +189,8 @@ void main() {
     await _pumpConsultas(tester, today: DateTime(2025, 10, 26));
 
     await tester.tap(find.byKey(const ValueKey('delete-consulta-2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Excluir'));
     await tester.pumpAndSettle();
 
     expect(find.text('Dra. Maria Santos'), findsNothing);
@@ -659,70 +660,9 @@ void main() {
   });
 
   test('isUpcoming compara apenas o dia', () {
-    final c = InMemoryConsultaRepository.seed.first; // 25/10/2025
+    final c = demoConsultasMaria.first; // 25/10/2025
     expect(c.isUpcoming(DateTime(2025, 10, 24)), isTrue);
     expect(c.isUpcoming(DateTime(2025, 10, 25, 23, 59)), isTrue);
     expect(c.isUpcoming(DateTime(2025, 10, 26)), isFalse);
-  });
-
-  test('Repositório em memória adiciona e remove', () async {
-    final repo = InMemoryConsultaRepository();
-    expect(await repo.fetchAll(), hasLength(2));
-    final added = await repo.add(
-      ConsultaDraft(
-        doctor: 'A',
-        specialty: 'B',
-        date: DateTime(2026, 1, 1),
-        time: '',
-        location: 'C',
-        notes: '',
-      ),
-    );
-    expect(added.notes, isNull);
-    expect(await repo.fetchAll(), hasLength(3));
-    await repo.delete(added.id);
-    expect(await repo.fetchAll(), hasLength(2));
-  });
-
-  test('Repositório em memória edita e muda a situação', () async {
-    final repo = InMemoryConsultaRepository();
-    final cancelled = await repo.setStatus(2, ConsultaStatus.cancelada);
-    expect(cancelled.status, ConsultaStatus.cancelada);
-    expect(cancelled.doctor, 'Dra. Maria Santos');
-
-    final edited = await repo.update(
-      2,
-      ConsultaDraft(
-        doctor: 'Outra',
-        specialty: 'Geriatria',
-        date: DateTime(2025, 11, 3),
-        time: '',
-        location: 'X',
-        notes: '',
-      ),
-    );
-    // Editar os campos do formulário preserva id e situação.
-    expect(edited.id, 2);
-    expect(edited.status, ConsultaStatus.cancelada);
-    expect(edited.notes, isNull);
-    expect(edited.time, '');
-    final all = await repo.fetchAll();
-    expect(all.map((c) => c.id), [1, 2]); // mesma posição
-    expect(all.last.doctor, 'Outra');
-
-    expect(
-      () => repo.update(
-        999,
-        ConsultaDraft(
-          doctor: '',
-          specialty: '',
-          date: DateTime(2025),
-          time: '',
-          location: '',
-          notes: '',
-        ),
-      ),
-      throwsStateError,
-    );
   });
 }

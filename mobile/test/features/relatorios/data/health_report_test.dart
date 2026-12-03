@@ -8,7 +8,6 @@ import 'package:caresync/core/session/current_user.dart';
 import 'package:caresync/core/utils/date_formatters.dart';
 import 'package:caresync/features/alimentacao/data/alimentacao_repository.dart';
 import 'package:caresync/features/alimentacao/domain/hidratacao.dart';
-import 'package:caresync/features/consultas/data/consulta_repository.dart';
 import 'package:caresync/features/consultas/domain/consulta.dart';
 import 'package:caresync/features/indicadores/data/indicadores_repository.dart';
 import 'package:caresync/features/indicadores/domain/indicador.dart';
@@ -23,6 +22,7 @@ import 'package:caresync/features/relatorios/domain/health_report.dart';
 import 'package:caresync/features/relatorios/domain/relatorio.dart';
 import 'package:caresync/features/relatorios/state/relatorios_providers.dart';
 
+import '../../../helpers/fake_consulta_repository.dart';
 import '../../../helpers/fake_pdf.dart';
 import '../../../helpers/fake_session.dart';
 
@@ -62,7 +62,10 @@ AppHealthReportDataSource _dataSource({
     today: _today,
     initial: indicadores,
   ),
-  consultas: InMemoryConsultaRepository(initial: consultas),
+  consultas: FakeConsultaRepository(
+    consultas: {'pessoa-1': consultas ?? demoConsultasMaria},
+  ),
+  pacienteId: 'pessoa-1',
   medicacoes: InMemoryMedicacaoRepository(),
   alimentacao: InMemoryAlimentacaoRepository(),
   clock: () => _now,

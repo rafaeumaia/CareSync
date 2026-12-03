@@ -8,10 +8,9 @@ import '../../../core/router/route_paths.dart';
 import '../../../core/session/current_user.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
-import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/app_action_message.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_confirm_dialog.dart';
-import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../core/widgets/bottom_nav_shell.dart';
@@ -240,7 +239,7 @@ class _PerfilScreenState extends ConsumerState<PerfilScreen> {
       final failed = !pacientes.isLoading && pacientes.hasError;
       items = [
         if (failed)
-          _PerfilMessage(
+          AppActionMessage(
             key: const ValueKey('perfil-erro'),
             message:
                 'Não foi possível carregar as pessoas cuidadas. '
@@ -260,7 +259,7 @@ class _PerfilScreenState extends ConsumerState<PerfilScreen> {
       ];
     } else {
       items = [
-        _PerfilMessage(
+        AppActionMessage(
           key: const ValueKey('perfil-vazio'),
           icon: 'users',
           message: 'Nenhuma pessoa cuidada cadastrada.',
@@ -304,57 +303,6 @@ class _PerfilScreenState extends ConsumerState<PerfilScreen> {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// Perfil sem pessoa para mostrar (falha ao carregar ou conta sem pessoas):
-/// o estado vazio padrão das listas e um botão outline de 36px.
-class _PerfilMessage extends StatelessWidget {
-  const _PerfilMessage({
-    super.key,
-    required this.message,
-    required this.actionLabel,
-    required this.actionIcon,
-    required this.onAction,
-    this.icon,
-  });
-
-  final String message;
-  final String actionLabel;
-  final String actionIcon;
-  final VoidCallback onAction;
-  final String? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (icon != null)
-          AppEmptyState(message: message, icon: icon)
-        else
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 24),
-            child: Text(
-              message,
-              textAlign: TextAlign.center,
-              style: AppTypography.inter(
-                size: 16,
-                lineHeight: 24,
-                color: context.careSyncColors.mutedForeground,
-              ),
-            ),
-          ),
-        AppButton(
-          label: actionLabel,
-          icon: actionIcon,
-          height: 36,
-          variant: AppButtonVariant.outline,
-          onPressed: onAction,
-        ),
-      ],
     );
   }
 }

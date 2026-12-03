@@ -45,6 +45,17 @@ Future<(ProviderContainer, FakeNotificationGateway)> _container() async {
   return (container, gateway);
 }
 
+/// Consultas das duas abas da pessoa ativa (mantidas vivas durante a
+/// leitura).
+Future<List<Consulta>> _consultas(ProviderContainer c) async => [
+  for (final aba in ConsultasAba.values) ...await _keepAlive(c, aba),
+];
+
+Future<List<Consulta>> _keepAlive(ProviderContainer c, ConsultasAba aba) {
+  final sub = c.listen(consultasProvider(aba), (_, _) {});
+  return c.read(consultasProvider(aba).future).whenComplete(sub.close);
+}
+
 void _select(ProviderContainer c, String id) =>
     c.read(pacienteAtivoIdProvider.notifier).select(id);
 
@@ -93,7 +104,7 @@ void main() {
 
       // Sem dados de saúde até que sejam registrados.
       _select(c, nova.id);
-      expect(await c.read(consultasProvider.future), isEmpty);
+      expect(await _consultas(c), isEmpty);
       expect(await c.read(medicacoesProvider.future), isEmpty);
       expect(await c.read(indicadoresProvider.future), isEmpty);
       expect(await c.read(refeicoesProvider.future), isEmpty);
@@ -134,18 +145,18 @@ void main() {
       final (c, _) = await _container();
       List<String> doctors(List<Consulta> l) => [for (final x in l) x.doctor];
 
-      expect(doctors(await c.read(consultasProvider.future)), [
+      expect(doctors(await _consultas(c)), [
         'Dr. Carlos Silva',
         'Dra. Maria Santos',
       ]);
       _select(c, _jose);
-      final jose = await c.read(consultasProvider.future);
+      final jose = await _consultas(c);
       expect(doctors(jose), ['Dr. Paulo Mendes']);
 
       // Nova consulta do José não aparece para a Maria.
       await c
-          .read(consultasProvider.notifier)
-          .add(
+          .read(consultasActionsProvider)
+          .create(
             ConsultaDraft(
               doctor: 'Dra. Lúcia Prado',
               specialty: 'Fisioterapia',
@@ -156,14 +167,11 @@ void main() {
             ),
           );
       _select(c, _maria);
-      final maria = doctors(await c.read(consultasProvider.future));
+      final maria = doctors(await _consultas(c));
       expect(maria, isNot(contains('Dra. Lúcia Prado')));
       expect(maria, isNot(contains('Dr. Paulo Mendes')));
       _select(c, _jose);
-      expect(
-        doctors(await c.read(consultasProvider.future)),
-        contains('Dra. Lúcia Prado'),
-      );
+      expect(doctors(await _consultas(c)), contains('Dra. Lúcia Prado'));
     });
 
     test('Medicamentos (e lembretes de todas as pessoas)', () async {

@@ -60,9 +60,12 @@ class AppHealthReportDataSource implements HealthReportDataSource {
 
     ConsultasReportSection? consultasSection;
     if (wants(SecaoRelatorio.consultas)) {
+      // Sem pessoa ativa não há consultas (e nada é pedido à API).
+      final id = pacienteId;
       final inPeriod = [
-        for (final c in await consultas.fetchAll())
-          if (period.contains(c.date)) c,
+        if (id != null)
+          for (final c in await consultas.list(id))
+            if (period.contains(c.date)) c,
       ];
       int byDate(Consulta a, Consulta b) {
         final byDay = a.date.compareTo(b.date);

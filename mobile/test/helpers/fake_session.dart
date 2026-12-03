@@ -1,9 +1,11 @@
 import 'package:caresync/core/session/current_user.dart';
 import 'package:caresync/core/storage/active_care_recipient_store.dart';
+import 'package:caresync/features/consultas/state/consultas_providers.dart';
 import 'package:caresync/features/auth/domain/auth_state.dart';
 import 'package:caresync/features/auth/state/auth_providers.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 
+import 'fake_consulta_repository.dart';
 import 'fake_paciente_repository.dart';
 
 /// Conta usada nos testes das telas (os dados de demonstração do app).
@@ -36,21 +38,39 @@ List<dynamic> signedIn([
   CurrentUser user = testUser,
   FakePacienteRepository? pacientes,
   ActiveCareRecipientStore? store,
-]) => [
+]) => signedInWith(user: user, pacientes: pacientes, store: store);
+
+/// Como [signedIn], com repositórios escolhidos pelo teste.
+List<dynamic> signedInWith({
+  CurrentUser user = testUser,
+  FakePacienteRepository? pacientes,
+  FakeConsultaRepository? consultas,
+  ActiveCareRecipientStore? store,
+}) => [
   authControllerProvider.overrideWith(
     () => FixedAuthController(Authenticated(user)),
   ),
-  ...demoPacientes(repository: pacientes, store: store),
+  ...demoPacientes(repository: pacientes, consultas: consultas, store: store),
 ];
 
 /// Sem API: as pessoas cuidadas de cada conta são a Maria e o José
 /// ([FakePacienteRepository.demo], um armazenamento novo por conta, como o
-/// backend), ou [repository]; a pessoa ativa fica numa preferência em
-/// memória ([store]).
+/// backend), ou [repository]; as consultas delas são as de demonstração
+/// ([FakeConsultaRepository.demo], com "hoje" = `currentDateProvider`), ou
+/// [consultas]; a pessoa ativa fica numa preferência em memória ([store]).
 List<dynamic> demoPacientes({
   FakePacienteRepository? repository,
+  FakeConsultaRepository? consultas,
   ActiveCareRecipientStore? store,
 }) => [
+  if (consultas != null)
+    consultaRepositoryProvider.overrideWithValue(consultas)
+  else
+    consultaRepositoryProvider.overrideWith((ref) {
+      ref.watch(sessionAccountIdProvider);
+      final today = ref.watch(currentDateProvider);
+      return FakeConsultaRepository.demo(today: () => today);
+    }),
   if (repository != null)
     pacienteRepositoryProvider.overrideWithValue(repository)
   else

@@ -41,6 +41,13 @@ ProviderContainer _container(FakeAuthRepository repository) {
   return container;
 }
 
+/// Consultas da aba "Próximas" da pessoa ativa.
+Future<List<Consulta>> _proximas(ProviderContainer c) {
+  final provider = consultasProvider(ConsultasAba.proximas);
+  final sub = c.listen(provider, (_, _) {});
+  return c.read(provider.future).whenComplete(sub.close);
+}
+
 /// Espera a restauração da sessão (feita logo após criar o controlador).
 Future<AuthState> _restored(ProviderContainer c) async {
   c.read(authControllerProvider);
@@ -151,10 +158,9 @@ void main() {
         PacientesMock.joseId,
       ]);
       c.read(pacienteAtivoIdProvider.notifier).select(PacientesMock.joseId);
-      await c.read(consultasProvider.future);
       await c
-          .read(consultasProvider.notifier)
-          .add(
+          .read(consultasActionsProvider)
+          .create(
             ConsultaDraft(
               doctor: 'Dr. da Ana',
               specialty: 'Clínica',
@@ -164,10 +170,7 @@ void main() {
               notes: '',
             ),
           );
-      expect(
-        (await c.read(consultasProvider.future)).map((x) => x.doctor),
-        contains('Dr. da Ana'),
-      );
+      expect((await _proximas(c)).map((x) => x.doctor), contains('Dr. da Ana'));
 
       // Sai e entra a conta B.
       await auth.logout();
@@ -181,7 +184,7 @@ void main() {
       // A pessoa ativa volta à inicial (não herda a escolha da Ana).
       expect(c.read(pacienteAtivoIdProvider), PacientesMock.mariaId);
       c.read(pacienteAtivoIdProvider.notifier).select(PacientesMock.joseId);
-      final consultas = await c.read(consultasProvider.future);
+      final consultas = await _proximas(c);
       expect(consultas.map((x) => x.doctor), isNot(contains('Dr. da Ana')));
     });
   });
