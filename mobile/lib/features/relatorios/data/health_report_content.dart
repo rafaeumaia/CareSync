@@ -199,8 +199,11 @@ abstract final class HealthReportContent {
 
   // Alimentação e hidratação -----------------------------------------------
 
-  static String hydration(Hidratacao h) =>
-      '${h.intakeMl} ml de ${h.goalMl} ml (${h.percent}% da meta diária)';
+  /// Total real (pode passar da meta) e o percentual da API (até 100%).
+  static String hydration(Hidratacao h) => h.goalMl <= 0
+      ? '${h.consumedMl} ml'
+      : '${h.consumedMl} ml de ${h.goalMl} ml '
+            '(${h.progressPercent}% da meta diária)';
 
   static const refeicaoHeaders = [
     'Refeição',

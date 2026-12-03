@@ -2,20 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/api/api_exception.dart';
 import '../../../core/router/route_paths.dart';
-import '../../../core/session/current_user.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/widgets/app_action_message.dart';
 import '../../../core/widgets/app_fab.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../core/widgets/bottom_nav_shell.dart';
 import '../../../core/widgets/colored_back_header.dart';
 import '../../../core/widgets/sub_screen_layout.dart';
+import '../../pacientes/state/pacientes_providers.dart';
 import '../domain/refeicao.dart';
-import '../domain/refeicao_avulsa.dart';
 import '../state/alimentacao_providers.dart';
 import 'widgets/adicionar_refeicao_dialog.dart';
 import 'widgets/alimentacao_cards.dart';
+import 'widgets/plano_alimentar_dialog.dart';
 
 /// Alimentação (PROJECT_SPEC.md, seção 2), fiel a `AlimentacaoScreen.tsx`
 /// do protótipo Figma Make:
@@ -32,6 +34,12 @@ import 'widgets/alimentacao_cards.dart';
 /// cada toque de água é um registro, e o toast tem "Desfazer", que remove
 /// exatamente aquele registro.
 ///
+/// Dados da API (`nutrition/today/`, no fuso da pessoa cuidada ativa):
+/// carregando, indicador; falha, a mensagem com "Tentar novamente"; sem
+/// pessoa ativa, "Refeições do Dia" vazio, sem hidratação nem semana, e o
+/// FAB e "Gerenciar plano" avisam que falta a pessoa. "Recomendações" é conteúdo fixo do
+/// protótipo e aparece sempre.
+///
 /// Cores hardcoded (`#27AE60`, `#F2994A`, `#EB5757`, `#2F80ED`,
 /// `bg-white`) viram os tokens `success`, `warning`, `destructive`,
 /// `primary` e `card`.
@@ -41,10 +49,10 @@ class AlimentacaoScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.careSyncColors;
-    final refeicoes = ref.watch(refeicoesProvider).value;
-    final avulsas = ref.watch(refeicoesAvulsasProvider).value;
-    final hidratacao = ref.watch(hidratacaoProvider).value;
-    final planejamento = ref.watch(planejamentoSemanalProvider).value;
+    final pacienteId = ref.watch(pacienteAtivoIdProvider);
+    final pacientes = ref.watch(pacientesProvider);
+    final hoje = ref.watch(alimentacaoHojeProvider);
+    final planejamento = ref.watch(planejamentoSemanalProvider);
     final isTablet =
         MediaQuery.sizeOf(context).width >= AppSpacing.tabletBreakpoint;
     final horizontalPadding = isTablet
@@ -52,6 +60,8 @@ class AlimentacaoScreen extends ConsumerWidget {
         : AppSpacing.screenPaddingMobile;
     // `space-y-4 md:space-y-6`.
     final gap = isTablet ? 24.0 : 16.0;
+    AlimentacaoHojeNotifier notifier() =>
+        ref.read(alimentacaoHojeProvider.notifier);
 
     void back() {
       if (context.canPop()) {
@@ -62,44 +72,145 @@ class AlimentacaoScreen extends ConsumerWidget {
     }
 
     Future<void> confirm(Refeicao refeicao) async {
-      final updated = await ref
-          .read(refeicoesProvider.notifier)
-          .toggle(refeicao.id);
-      if (updated != null && updated.completed && context.mounted) {
-        showAppSuccessToast(context, '${updated.name} confirmado!');
+      try {
+        final updated = await notifier().confirmar(refeicao);
+        if (updated != null && context.mounted) {
+          showAppSuccessToast(context, '${updated.name} confirmado!');
+        }
+      } on Object catch (error) {
+        if (context.mounted) {
+          showAppErrorToast(
+            context,
+            userMessageFor(error, notFound: refeicaoIndisponivelMessage),
+          );
+        }
+      }
+    }
+
+    // O "Desfazer" pode ser tocado depois de sair da tela ou de trocar a
+    // pessoa: usa o container (não o `ref` da tela) e leva consigo a pessoa
+    // e o registro exatos.
+    final container = ProviderScope.containerOf(context);
+
+    Future<void> desfazer(AguaRegistrada agua) async {
+      try {
+        final result = await container
+            .read(alimentacaoHojeProvider.notifier)
+            .desfazerAgua(agua);
+        if (result == DesfazerAgua.jaRemovido && context.mounted) {
+          showAppErrorToast(context, aguaJaRemovidaMessage);
+        }
+      } on Object catch (error) {
+        if (context.mounted) {
+          showAppErrorToast(
+            context,
+            'Não foi possível desfazer. ${userMessageFor(error)}',
+          );
+        }
       }
     }
 
     Future<void> addAgua(int amountMl) async {
-      final notifier = ref.read(hidratacaoProvider.notifier);
-      final added = await notifier.addAgua(amountMl);
+      final AguaRegistrada added;
+      try {
+        added = await notifier().adicionarAgua(amountMl);
+      } on Object catch (error) {
+        if (context.mounted) showAppErrorToast(context, userMessageFor(error));
+        return;
+      }
       if (!context.mounted) return;
       showAppSuccessToast(
         context,
         '+${amountMl}ml de água registrado!',
         actionLabel: 'Desfazer',
-        onAction: () =>
-            notifier.desfazerAgua(added.registro, from: added.repository),
+        onAction: () => desfazer(added),
       );
     }
 
     Future<void> addRefeicao(RefeicaoAvulsaDraft draft) async {
-      await ref.read(refeicoesAvulsasProvider.notifier).add(draft);
+      await notifier().adicionarRefeicao(draft);
       if (context.mounted) {
         showAppSuccessToast(context, 'Refeição adicionada!');
       }
     }
 
+    void openAdicionar() {
+      if (ref.read(pacienteAtivoIdProvider) == null) {
+        showAppErrorToast(context, SemPacienteAtivoException.message);
+        return;
+      }
+      showAdicionarRefeicaoDialog(context: context, onAdd: addRefeicao);
+    }
+
+    void openPlano() {
+      final pacienteId = ref.read(pacienteAtivoIdProvider);
+      if (pacienteId == null) {
+        showAppErrorToast(context, SemPacienteAtivoException.message);
+        return;
+      }
+      showPlanoAlimentarDialog(context: context, pacienteId: pacienteId);
+    }
+
+    final loading = Padding(
+      key: const ValueKey('alimentacao-carregando'),
+      padding: const EdgeInsets.symmetric(vertical: 48),
+      child: Center(child: CircularProgressIndicator(color: colors.success)),
+    );
+    AppActionMessage error(String what, Object error, VoidCallback retry) =>
+        AppActionMessage(
+          key: const ValueKey('alimentacao-erro'),
+          message: 'Não foi possível carregar $what. ${userMessageFor(error)}',
+          actionLabel: 'Tentar novamente',
+          actionIcon: 'refresh-cw',
+          onAction: retry,
+        );
+    final emptyMeals = RefeicoesDoDiaCard(
+      refeicoes: const [],
+      onConfirm: (_) {},
+      onManagePlan: openPlano,
+    );
+
+    final List<Widget> content;
+    if (pacienteId == null) {
+      // Sem pessoa ativa: a lista de pessoas ainda carrega, falhou, ou a
+      // conta não tem pessoas cuidadas. Nada de Alimentação é pedido.
+      content = switch (pacientes) {
+        AsyncError(error: final e) when !pacientes.isLoading => [
+          error(
+            'as pessoas cuidadas',
+            e,
+            () => ref.read(pacientesProvider.notifier).reload(),
+          ),
+        ],
+        AsyncData() when !pacientes.isLoading => [emptyMeals],
+        _ => [loading],
+      };
+    } else {
+      content = switch (hoje) {
+        AsyncData(value: final hoje?) => [
+          RefeicoesDoDiaCard(
+            refeicoes: hoje.refeicoes,
+            avulsas: hoje.outrosRegistros,
+            onConfirm: confirm,
+            onManagePlan: openPlano,
+          ),
+          HidratacaoCard(hidratacao: hoje.hidratacao, onAdd: addAgua),
+        ],
+        AsyncData() => [emptyMeals],
+        AsyncError(error: final e) => [
+          error('a alimentação', e, () => notifier().reload()),
+        ],
+        // Carregando (inclusive após trocar a pessoa: os dados da anterior
+        // nunca são mostrados).
+        AsyncLoading() => [loading],
+      };
+    }
+
     final items = <Widget>[
-      RefeicoesDoDiaCard(
-        refeicoes: refeicoes ?? const [],
-        avulsas: avulsas ?? const [],
-        onConfirm: confirm,
-      ),
-      if (hidratacao != null)
-        HidratacaoCard(hidratacao: hidratacao, onAdd: addAgua),
+      ...content,
       const RecomendacoesCard(),
-      if (planejamento != null) PlanejamentoSemanalCard(dias: planejamento),
+      if (pacienteId != null && planejamento != null)
+        PlanejamentoSemanalCard(dias: planejamento),
     ];
 
     return SubScreenLayout(
@@ -113,11 +224,7 @@ class AlimentacaoScreen extends ConsumerWidget {
       fab: AppFab(
         semanticLabel: 'Adicionar refeição',
         color: colors.success,
-        onPressed: () => showAdicionarRefeicaoDialog(
-          context: context,
-          today: ref.read(currentDateProvider),
-          onAdd: addRefeicao,
-        ),
+        onPressed: openAdicionar,
       ),
       body: Padding(
         // `px-4 md:px-6 py-6` + `pb-20` da tela menos os 68px do BottomNav.

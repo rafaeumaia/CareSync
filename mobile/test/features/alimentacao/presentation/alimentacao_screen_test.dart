@@ -6,20 +6,22 @@ import 'package:go_router/go_router.dart';
 
 import 'package:caresync/core/router/app_router.dart';
 import 'package:caresync/core/router/route_paths.dart';
+import 'package:caresync/core/session/current_user.dart';
 import 'package:caresync/core/theme/app_colors.dart';
 import 'package:caresync/core/theme/app_theme.dart';
 import 'package:caresync/core/widgets/app_badge.dart';
 import 'package:caresync/core/widgets/app_progress_bar.dart';
 import 'package:caresync/core/widgets/bottom_nav_shell.dart';
 import 'package:caresync/core/widgets/lucide_icon.dart';
-import 'package:caresync/features/alimentacao/data/alimentacao_repository.dart';
 import 'package:caresync/features/alimentacao/presentation/alimentacao_screen.dart';
 import 'package:caresync/features/alimentacao/presentation/widgets/alimentacao_cards.dart';
-import 'package:caresync/features/alimentacao/state/alimentacao_providers.dart';
 import 'package:caresync/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:caresync/main.dart';
 
 import '../../../helpers/fake_session.dart';
+
+/// Quinta-feira, 22/10/2026 (o "hoje" da API falsa).
+final _today = DateTime(2026, 10, 22);
 
 Widget _stub(String name) => Scaffold(body: Center(child: Text('$name stub')));
 
@@ -33,12 +35,8 @@ Future<void> _pumpAlimentacao(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
-      // Repositório novo a cada teste.
-      overrides: [
-        alimentacaoRepositoryProvider.overrideWithValue(
-          InMemoryAlimentacaoRepository(),
-        ),
-      ],
+      // API falsa nova a cada teste ([FakeAlimentacaoRepository.demo]).
+      overrides: [...signedIn(), currentDateProvider.overrideWithValue(_today)],
       child: MaterialApp.router(
         theme: theme ?? AppTheme.light,
         locale: const Locale('pt', 'BR'),
@@ -132,6 +130,7 @@ void main() {
       'Hidratação',
       '1200ml / 2000ml',
       '60%',
+      'Faltam 800ml para a meta',
       '+200ml',
       '+300ml',
       '+500ml',
@@ -156,7 +155,7 @@ void main() {
     expect(_progress(tester), closeTo(0.6, 1e-9));
 
     // Café e almoço confirmados; lanche e jantar pendentes.
-    for (final id in ['breakfast', 'lunch']) {
+    for (final id in ['1', '2']) {
       expect(_inMeal(id, find.byType(AppBadge)), findsOneWidget);
       expect(_confirm(id), findsNothing);
       expect(_mealIconColor(tester, id), Colors.white);
@@ -165,7 +164,7 @@ void main() {
         _colors.success,
       );
     }
-    for (final id in ['snack', 'dinner']) {
+    for (final id in ['3', '4']) {
       expect(_inMeal(id, find.byType(AppBadge)), findsNothing);
       expect(_confirm(id), findsOneWidget);
       expect(_mealIconColor(tester, id), _colors.warning);
@@ -196,26 +195,26 @@ void main() {
   ) async {
     await _pumpAlimentacao(tester);
 
-    await _tapVisible(tester, _confirm('snack'));
+    await _tapVisible(tester, _confirm('3'));
 
     expect(find.text('Lanche confirmado!'), findsOneWidget);
-    expect(_confirm('snack'), findsNothing);
-    expect(_inMeal('snack', find.byType(AppBadge)), findsOneWidget);
-    expect(_mealIconColor(tester, 'snack'), Colors.white);
+    expect(_confirm('3'), findsNothing);
+    expect(_inMeal('3', find.byType(AppBadge)), findsOneWidget);
+    expect(_mealIconColor(tester, '3'), Colors.white);
     expect(
-      (_mealDecoration(tester, 'snack').border! as Border).top.color,
+      (_mealDecoration(tester, '3').border! as Border).top.color,
       _colors.success,
     );
     // O jantar continua pendente.
-    expect(_confirm('dinner'), findsOneWidget);
+    expect(_confirm('4'), findsOneWidget);
 
-    await _tapVisible(tester, _confirm('dinner'));
+    await _tapVisible(tester, _confirm('4'));
     expect(find.text('Jantar confirmado!'), findsOneWidget);
     expect(find.text('Confirmar refeição'), findsNothing);
     await _waitToasts(tester);
   });
 
-  testWidgets('Hidratação soma água, atualiza o progresso e para na meta', (
+  testWidgets('Hidratação soma água real; acima da meta, barra em 100%', (
     tester,
   ) async {
     await _pumpAlimentacao(tester);
@@ -231,16 +230,18 @@ void main() {
     expect(find.text('85%'), findsOneWidget);
     await _waitToasts(tester);
 
-    // 1700 + 500 passaria da meta: fica em 2000ml (100%), e o toast aparece
-    // como no protótipo.
+    // 1700 + 500 passa da meta: o total continua real (2200ml), a barra e o
+    // percentual param em 100% e não falta nada.
     await _tapVisible(tester, find.text('+500ml'));
-    expect(find.text('2000ml / 2000ml'), findsOneWidget);
+    expect(find.text('2200ml / 2000ml'), findsOneWidget);
     expect(find.text('100%'), findsOneWidget);
+    expect(find.text('Meta do dia atingida'), findsOneWidget);
     expect(_progress(tester), 1);
     expect(find.text('+500ml de água registrado!'), findsOneWidget);
 
     await _tapVisible(tester, find.text('+200ml'));
-    expect(find.text('2000ml / 2000ml'), findsOneWidget);
+    expect(find.text('2400ml / 2000ml'), findsOneWidget);
+    expect(find.text('100%'), findsOneWidget);
     await _waitToasts(tester);
   });
 
@@ -339,7 +340,7 @@ void main() {
         tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
         colors.background,
       );
-      expect(_mealIconColor(tester, 'snack'), colors.warning);
+      expect(_mealIconColor(tester, '3'), colors.warning);
 
       await tester.scrollUntilVisible(
         find.text('Incompleto'),
@@ -360,7 +361,7 @@ void main() {
       expect(circle.width, lessThan(40));
 
       await _tapVisible(tester, find.text('+500ml'));
-      await _tapVisible(tester, _confirm('dinner'));
+      await _tapVisible(tester, _confirm('4'));
 
       await tester.tap(find.bySemanticsLabel('Adicionar refeição'));
       await tester.pumpAndSettle();
@@ -391,7 +392,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('App real: Início → Alimentação mantém o estado ao voltar', (
+  testWidgets('App real: Início → Alimentação; ao voltar, os dados da API', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -399,7 +400,13 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      ProviderScope(overrides: [...signedIn()], child: const CareSyncApp()),
+      ProviderScope(
+        overrides: [
+          ...signedIn(),
+          currentDateProvider.overrideWithValue(_today),
+        ],
+        child: const CareSyncApp(),
+      ),
     );
     final container = ProviderScope.containerOf(
       tester.element(find.byType(CareSyncApp)),
@@ -410,7 +417,7 @@ void main() {
     await _tapVisible(tester, find.text('Alimentação'));
     expect(find.byType(AlimentacaoScreen), findsOneWidget);
 
-    await _tapVisible(tester, _confirm('snack'));
+    await _tapVisible(tester, _confirm('3'));
     await _tapVisible(tester, find.text('+300ml'));
     await _waitToasts(tester);
 
@@ -420,7 +427,7 @@ void main() {
     expect(find.byType(AlimentacaoScreen), findsNothing);
 
     await _tapVisible(tester, find.text('Alimentação'));
-    expect(_confirm('snack'), findsNothing);
+    expect(_confirm('3'), findsNothing);
     expect(find.text('1500ml / 2000ml'), findsOneWidget);
   });
 }

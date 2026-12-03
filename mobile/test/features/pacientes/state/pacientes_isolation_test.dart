@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:caresync/core/notifications/local_notification_gateway.dart';
 import 'package:caresync/core/session/current_user.dart';
+import 'package:caresync/features/alimentacao/domain/alimentacao_hoje.dart';
 import 'package:caresync/features/alimentacao/state/alimentacao_providers.dart';
 import 'package:caresync/features/consultas/domain/consulta.dart';
 import 'package:caresync/features/consultas/state/consultas_providers.dart';
@@ -69,6 +70,17 @@ Future<List<IndicatorRecord>> _indicadores(ProviderContainer c) {
   return c.read(provider.future).whenComplete(sub.close);
 }
 
+/// Alimentação de hoje da pessoa ativa (mantida viva durante a leitura).
+Future<AlimentacaoHoje> _alimentacao(ProviderContainer c) async {
+  final sub = c.listen(alimentacaoHojeProvider, (_, _) {});
+  try {
+    final AlimentacaoHoje? hoje = await c.read(alimentacaoHojeProvider.future);
+    return hoje!;
+  } finally {
+    sub.close();
+  }
+}
+
 void _select(ProviderContainer c, String id) =>
     c.read(pacienteAtivoIdProvider.notifier).select(id);
 
@@ -120,8 +132,8 @@ void main() {
       expect(await _consultas(c), isEmpty);
       expect((await _medicacoes(c)).medicacoes, isEmpty);
       expect(await _indicadores(c), isEmpty);
-      expect(await c.read(refeicoesProvider.future), isEmpty);
-      expect((await c.read(hidratacaoProvider.future)).intakeMl, 0);
+      expect((await _alimentacao(c)).refeicoes, isEmpty);
+      expect((await _alimentacao(c)).hidratacao.consumedMl, 0);
       expect(await c.read(relatoriosProvider.future), isEmpty);
       final resumo = await c.read(dashboardSummaryProvider.future);
       expect(resumo.tasks, isEmpty);
@@ -253,22 +265,25 @@ void main() {
 
     test('Alimentação e hidratação', () async {
       final (c, _) = await _container();
-      expect((await c.read(refeicoesProvider.future)).length, 4);
-      expect((await c.read(hidratacaoProvider.future)).intakeMl, 1200);
-      await c.read(hidratacaoProvider.notifier).addAgua(300);
+      final sub = c.listen(alimentacaoHojeProvider, (_, _) {});
+      final maria = (await c.read(alimentacaoHojeProvider.future))!;
+      expect(maria.refeicoes.length, 4);
+      expect(maria.hidratacao.consumedMl, 1200);
+      await c.read(alimentacaoHojeProvider.notifier).adicionarAgua(300);
+      sub.close();
 
       _select(c, _jose);
-      final refeicoes = await c.read(refeicoesProvider.future);
+      final refeicoes = (await _alimentacao(c)).refeicoes;
       expect(refeicoes.map((r) => r.description), [
         'Mingau de aveia + banana',
         'Peixe + purê + legumes',
         'Sopa de legumes',
       ]);
-      expect((await c.read(hidratacaoProvider.future)).intakeMl, 600);
+      expect((await _alimentacao(c)).hidratacao.consumedMl, 600);
 
       // A água registrada para a Maria continua só dela.
       _select(c, _maria);
-      expect((await c.read(hidratacaoProvider.future)).intakeMl, 1500);
+      expect((await _alimentacao(c)).hidratacao.consumedMl, 1500);
     });
 
     test('Início (resumo do dia)', () async {
@@ -312,7 +327,7 @@ void main() {
         data.alimentacao!.value!.map((r) => r.description),
         isNot(contains('Leite + pão integral + fruta')),
       );
-      expect(data.hidratacao!.value!.intakeMl, 600);
+      expect(data.hidratacao!.value!.consumedMl, 600);
       expect(
         data.indicadores!.any((r) => r.type == IndicatorType.glucose),
         isFalse,

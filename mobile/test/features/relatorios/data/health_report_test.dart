@@ -6,8 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:caresync/core/pdf/generated_pdf.dart';
 import 'package:caresync/core/session/current_user.dart';
 import 'package:caresync/core/utils/date_formatters.dart';
-import 'package:caresync/features/alimentacao/data/alimentacao_repository.dart';
 import 'package:caresync/features/alimentacao/domain/hidratacao.dart';
+import 'package:caresync/features/alimentacao/domain/refeicao.dart';
 import 'package:caresync/features/consultas/domain/consulta.dart';
 import 'package:caresync/features/indicadores/domain/indicador.dart';
 import 'package:caresync/features/medicacoes/domain/medicacao.dart';
@@ -21,6 +21,7 @@ import 'package:caresync/features/relatorios/domain/health_report.dart';
 import 'package:caresync/features/relatorios/domain/relatorio.dart';
 import 'package:caresync/features/relatorios/state/relatorios_providers.dart';
 
+import '../../../helpers/fake_alimentacao_repository.dart';
 import '../../../helpers/fake_consulta_repository.dart';
 import '../../../helpers/fake_indicadores_repository.dart';
 import '../../../helpers/fake_medicacao_repository.dart';
@@ -67,7 +68,10 @@ AppHealthReportDataSource _dataSource({
   ),
   pacienteId: 'pessoa-1',
   medicacoes: _medicacoesRepo(),
-  alimentacao: InMemoryAlimentacaoRepository(),
+  alimentacao: FakeAlimentacaoRepository(
+    today: _today,
+    pessoas: {'pessoa-1': demoNutricaoMaria(_today)},
+  ),
   clock: () => _now,
   generatedBy: 'Gustavo Werneck',
 );
@@ -225,7 +229,7 @@ void main() {
         consultas: FakeConsultaRepository(),
         pacienteId: 'pessoa-1',
         medicacoes: _medicacoesRepo(),
-        alimentacao: InMemoryAlimentacaoRepository(),
+        alimentacao: FakeAlimentacaoRepository(today: _today),
         clock: () => _now,
       ).load(
         HealthReportRequest(
@@ -276,7 +280,41 @@ void main() {
       expect(data.medicacoes!.doses[2]!.map((d) => d.taken), [false, false]);
       expect(data.alimentacao!.inPeriod, isTrue);
       expect(data.alimentacao!.value, hasLength(4));
-      expect(data.hidratacao!.value!.intakeMl, 1200);
+      expect(data.hidratacao!.value!.consumedMl, 1200);
+    });
+
+    test('Alimentação e hidratação: uma chamada a today/ da pessoa', () async {
+      final repo = FakeAlimentacaoRepository(
+        today: _today,
+        pessoas: {'pessoa-1': demoNutricaoMaria(_today)},
+      );
+      AppHealthReportDataSource source(String? pacienteId) =>
+          AppHealthReportDataSource(
+            indicadores: FakeIndicadoresRepository(),
+            consultas: FakeConsultaRepository(),
+            pacienteId: pacienteId,
+            medicacoes: _medicacoesRepo(),
+            alimentacao: repo,
+            clock: () => _now,
+          );
+      final request = HealthReportRequest(
+        period: ReportPeriod.lastDays(7, _today),
+        secoes: {SecaoRelatorio.alimentacao, SecaoRelatorio.hidratacao},
+      );
+      final data = await source('pessoa-1').load(request);
+      expect(repo.calls, ['today pessoa-1']);
+      expect(data.alimentacao!.value!.map((r) => r.completed), [
+        true,
+        true,
+        false,
+        false,
+      ]);
+
+      // Sem pessoa ativa: nada é pedido e nada é inventado.
+      final vazio = await source(null).load(request);
+      expect(repo.calls, hasLength(1));
+      expect(vazio.alimentacao!.value, isEmpty);
+      expect(vazio.hidratacao!.value!.consumedMl, 0);
     });
 
     test('Período sem hoje: nada de refeições/hidratação inventadas', () async {
@@ -422,9 +460,23 @@ void main() {
       );
 
       expect(
-        HealthReportContent.refeicaoRows(
-          InMemoryAlimentacaoRepository.seedRefeicoes.take(1).toList(),
-        ),
+        HealthReportContent.refeicaoRows([
+          Refeicao(
+            item: const ItemPlanoAlimentar(
+              id: 1,
+              tipo: TipoRefeicao.cafeDaManha,
+              name: 'Café da manhã',
+              time: '07:00',
+              description: 'Leite + pão integral + fruta',
+            ),
+            registro: RegistroRefeicao(
+              id: 9,
+              mealPlanItemId: 1,
+              date: _today,
+              name: 'Café da manhã',
+            ),
+          ),
+        ]),
         [
           [
             'Café da manhã',
@@ -436,9 +488,26 @@ void main() {
       );
       expect(
         HealthReportContent.hydration(
-          const Hidratacao(intakeMl: 1200, goalMl: 2000),
+          const Hidratacao(
+            goalMl: 2000,
+            consumedMl: 1200,
+            remainingMl: 800,
+            progressPercent: 60,
+          ),
         ),
         '1200 ml de 2000 ml (60% da meta diária)',
+      );
+      // Acima da meta: total real, percentual da API (até 100).
+      expect(
+        HealthReportContent.hydration(
+          const Hidratacao(
+            goalMl: 2000,
+            consumedMl: 2600,
+            remainingMl: 0,
+            progressPercent: 100,
+          ),
+        ),
+        '2600 ml de 2000 ml (100% da meta diária)',
       );
       expect(
         HealthReportContent.todayOnlyOutOfPeriod(_today),

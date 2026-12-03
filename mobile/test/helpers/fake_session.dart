@@ -1,5 +1,7 @@
 import 'package:caresync/core/session/current_user.dart';
 import 'package:caresync/core/storage/active_care_recipient_store.dart';
+import 'package:caresync/features/alimentacao/data/alimentacao_repository.dart';
+import 'package:caresync/features/alimentacao/state/alimentacao_providers.dart';
 import 'package:caresync/features/consultas/state/consultas_providers.dart';
 import 'package:caresync/features/indicadores/data/indicadores_repository.dart';
 import 'package:caresync/features/indicadores/state/indicadores_providers.dart';
@@ -9,6 +11,7 @@ import 'package:caresync/features/auth/domain/auth_state.dart';
 import 'package:caresync/features/auth/state/auth_providers.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 
+import 'fake_alimentacao_repository.dart';
 import 'fake_consulta_repository.dart';
 import 'fake_indicadores_repository.dart';
 import 'fake_medicacao_repository.dart';
@@ -53,6 +56,7 @@ List<dynamic> signedInWith({
   FakeConsultaRepository? consultas,
   MedicacaoRepository? medicacoes,
   IndicadoresRepository? indicadores,
+  AlimentacaoRepository? alimentacao,
   ActiveCareRecipientStore? store,
 }) => [
   authControllerProvider.overrideWith(
@@ -63,6 +67,7 @@ List<dynamic> signedInWith({
     consultas: consultas,
     medicacoes: medicacoes,
     indicadores: indicadores,
+    alimentacao: alimentacao,
     store: store,
   ),
 ];
@@ -74,15 +79,26 @@ List<dynamic> signedInWith({
 /// [consultas]; os medicamentos são os de demonstração
 /// ([FakeMedicacaoRepository.demo]), ou [medicacoes]; os indicadores são os
 /// de demonstração ([FakeIndicadoresRepository.demo]), ou [indicadores]; a
-/// pessoa ativa fica
-/// numa preferência em memória ([store]).
+/// alimentação é a de demonstração ([FakeAlimentacaoRepository.demo]), ou
+/// [alimentacao]; a pessoa ativa fica numa preferência em memória
+/// ([store]).
 List<dynamic> demoPacientes({
   FakePacienteRepository? repository,
   FakeConsultaRepository? consultas,
   MedicacaoRepository? medicacoes,
   IndicadoresRepository? indicadores,
+  AlimentacaoRepository? alimentacao,
   ActiveCareRecipientStore? store,
 }) => [
+  if (alimentacao != null)
+    alimentacaoRepositoryProvider.overrideWithValue(alimentacao)
+  else
+    alimentacaoRepositoryProvider.overrideWith((ref) {
+      ref.watch(sessionAccountIdProvider);
+      return FakeAlimentacaoRepository.demo(
+        today: ref.watch(currentDateProvider),
+      );
+    }),
   if (indicadores != null)
     indicadoresRepositoryProvider.overrideWithValue(indicadores)
   else

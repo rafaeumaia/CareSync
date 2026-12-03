@@ -1,38 +1,48 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/api/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/date_formatters.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_dialog.dart';
+import '../../../../core/widgets/app_error_banner.dart';
 import '../../../../core/widgets/app_picker_field.dart';
 import '../../../../core/widgets/app_text_field.dart';
-import '../../domain/refeicao_avulsa.dart';
+import '../../domain/refeicao.dart';
+import '../../state/alimentacao_providers.dart';
 
 /// Abre o diálogo "Adicionar Refeição" (`AlimentacaoScreen.tsx`): nome,
 /// horário e descrição, e o botão verde "Adicionar".
 ///
 /// Além do protótipo (aprovado), "Adicionar" registra de verdade uma
-/// refeição avulsa de [today]: o nome é obrigatório (com erro no campo);
-/// horário e descrição são opcionais. [onAdd] recebe os dados e o diálogo
-/// fecha; fechar sem adicionar não registra nada. O formulário começa vazio
-/// a cada abertura.
+/// refeição avulsa de hoje (o dia é o de hoje no fuso da pessoa cuidada,
+/// decidido pela API): o nome é obrigatório (com erro no campo); horário e
+/// descrição são opcionais. [onAdd] envia os dados; enquanto envia, o botão
+/// mostra "Salvando..." e não aceita outro toque. O diálogo só fecha se der
+/// certo; um erro aparece no campo (400) ou acima do botão, e o que foi
+/// digitado continua. Fechar sem adicionar não registra nada. O formulário
+/// começa vazio a cada abertura.
 Future<void> showAdicionarRefeicaoDialog({
   required BuildContext context,
-  required DateTime today,
   required Future<void> Function(RefeicaoAvulsaDraft draft) onAdd,
 }) {
   return showAppDialog<void>(
     context: context,
     title: 'Adicionar Refeição',
-    builder: (dialogContext) =>
-        _AdicionarRefeicaoFields(today: today, onAdd: onAdd),
+    builder: (dialogContext) => _AdicionarRefeicaoFields(onAdd: onAdd),
   );
 }
 
-class _AdicionarRefeicaoFields extends StatefulWidget {
-  const _AdicionarRefeicaoFields({required this.today, required this.onAdd});
+/// Campos da API que têm um campo no formulário.
+const _apiFields = {
+  'name': 'name',
+  'time': 'time',
+  'description': 'description',
+};
 
-  final DateTime today;
+class _AdicionarRefeicaoFields extends StatefulWidget {
+  const _AdicionarRefeicaoFields({required this.onAdd});
+
   final Future<void> Function(RefeicaoAvulsaDraft draft) onAdd;
 
   @override
@@ -45,6 +55,9 @@ class _AdicionarRefeicaoFieldsState extends State<_AdicionarRefeicaoFields> {
   final _description = TextEditingController();
   TimeOfDay? _time;
   String? _nameError;
+  String? _timeError;
+  String? _descriptionError;
+  String? _error;
   bool _saving = false;
 
   @override
@@ -59,7 +72,12 @@ class _AdicionarRefeicaoFieldsState extends State<_AdicionarRefeicaoFields> {
       context: context,
       initialTime: _time ?? TimeOfDay.now(),
     );
-    if (picked != null && mounted) setState(() => _time = picked);
+    if (picked != null && mounted) {
+      setState(() {
+        _time = picked;
+        _timeError = null;
+      });
+    }
   }
 
   Future<void> _submit() async {
@@ -69,17 +87,33 @@ class _AdicionarRefeicaoFieldsState extends State<_AdicionarRefeicaoFields> {
       setState(() => _nameError = 'Informe o nome da refeição.');
       return;
     }
-    setState(() => _saving = true);
-    final navigator = Navigator.of(context);
-    await widget.onAdd(
-      RefeicaoAvulsaDraft(
-        name: name,
-        date: DateTime(widget.today.year, widget.today.month, widget.today.day),
-        time: _time == null ? '' : formatHhMm(_time!.hour, _time!.minute),
-        description: _description.text.trim(),
-      ),
-    );
-    navigator.pop();
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.onAdd(
+        RefeicaoAvulsaDraft(
+          name: name,
+          time: _time == null ? '' : formatHhMm(_time!.hour, _time!.minute),
+          description: _description.text.trim(),
+        ),
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      final errors = formErrorsFor(error, _apiFields);
+      setState(() {
+        _saving = false;
+        _nameError = errors.fields['name'];
+        _timeError = errors.fields['time'];
+        _descriptionError = errors.fields['description'];
+        _error = error is SemPacienteAtivoException
+            ? SemPacienteAtivoException.message
+            : errors.general;
+      });
+      return;
+    }
+    if (mounted) Navigator.of(context).pop();
   }
 
   @override
@@ -112,6 +146,7 @@ class _AdicionarRefeicaoFieldsState extends State<_AdicionarRefeicaoFields> {
                 : formatHhMm(_time!.hour, _time!.minute),
             emptyText: '--:--',
             icon: 'clock',
+            errorText: _timeError,
             onTap: _pickTime,
           ),
           gap,
@@ -121,10 +156,20 @@ class _AdicionarRefeicaoFieldsState extends State<_AdicionarRefeicaoFields> {
             variant: AppInputVariant.multiline,
             controller: _description,
             textCapitalization: TextCapitalization.sentences,
+            errorText: _descriptionError,
+            onChanged: (_) {
+              if (_descriptionError != null) {
+                setState(() => _descriptionError = null);
+              }
+            },
           ),
           gap,
+          if (_error case final error?) ...[
+            AppErrorBanner(message: error),
+            gap,
+          ],
           AppButton(
-            label: 'Adicionar',
+            label: _saving ? 'Salvando...' : 'Adicionar',
             height: 36,
             color: context.careSyncColors.success,
             onPressed: _saving ? null : _submit,

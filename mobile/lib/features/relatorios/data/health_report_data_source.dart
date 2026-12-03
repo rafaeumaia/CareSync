@@ -1,4 +1,6 @@
 import '../../alimentacao/data/alimentacao_repository.dart';
+import '../../alimentacao/domain/alimentacao_hoje.dart';
+import '../../alimentacao/domain/hidratacao.dart';
 import '../../consultas/data/consulta_repository.dart';
 import '../../consultas/domain/consulta.dart';
 import '../../indicadores/data/indicadores_repository.dart';
@@ -25,8 +27,9 @@ abstract interface class HealthReportDataSource {
 ///   (de hoje em diante) e realizadas;
 /// - medicamentos: os ativos (o relatório ainda não lê o histórico de doses), com
 ///   a situação de hoje quando hoje está no período;
-/// - alimentação e hidratação: o app só guarda o dia atual, então entram
-///   apenas se hoje estiver no período.
+/// - alimentação e hidratação: só o dia atual (`nutrition/today/` da API,
+///   uma chamada para as duas seções), e apenas se hoje estiver no período.
+///   O histórico virá da futura integração com a API de relatórios.
 ///
 /// Todos os repositórios recebidos são da mesma pessoa cuidada; a
 /// identificação dela vem de [paciente] ([pacienteId], a mesma fonte do
@@ -86,6 +89,15 @@ class AppHealthReportDataSource implements HealthReportDataSource {
       );
     }
 
+    // Uma chamada para as duas seções; sem pessoa ativa, nada é pedido.
+    final wantsToday =
+        todayInPeriod &&
+        (wants(SecaoRelatorio.alimentacao) || wants(SecaoRelatorio.hidratacao));
+    final id = pacienteId;
+    final AlimentacaoHoje? hoje = wantsToday && id != null
+        ? await alimentacao.today(id)
+        : null;
+
     return HealthReportData(
       title: request.title,
       period: period,
@@ -102,18 +114,26 @@ class AppHealthReportDataSource implements HealthReportDataSource {
       alimentacao: wants(SecaoRelatorio.alimentacao)
           ? TodayOnlySection(
               date: today,
-              value: todayInPeriod ? await alimentacao.fetchRefeicoes() : null,
+              value: todayInPeriod ? hoje?.refeicoes ?? const [] : null,
             )
           : null,
       hidratacao: wants(SecaoRelatorio.hidratacao)
           ? TodayOnlySection(
               date: today,
-              value: todayInPeriod ? await alimentacao.fetchHidratacao() : null,
+              value: todayInPeriod ? hoje?.hidratacao ?? _semHidratacao : null,
             )
           : null,
     );
   }
 }
+
+/// Sem pessoa ativa: nenhum registro de água e nenhuma meta.
+const _semHidratacao = Hidratacao(
+  goalMl: 0,
+  consumedMl: 0,
+  remainingMl: 0,
+  progressPercent: 0,
+);
 
 extension on AppHealthReportDataSource {
   /// Medições do período (a API filtra por `from`/`to`), em ordem

@@ -1,232 +1,172 @@
-import '../../pacientes/data/paciente_repository.dart';
+import '../../../core/api/api_client.dart';
+import '../../pacientes/domain/paciente.dart' show formatApiDate;
+import '../domain/alimentacao_hoje.dart';
 import '../domain/hidratacao.dart';
-import '../domain/planejamento_semanal.dart';
 import '../domain/refeicao.dart';
-import '../domain/refeicao_avulsa.dart';
 
-/// Contrato de acesso às refeições, à hidratação e ao planejamento semanal.
-///
-/// Hoje implementado em memória por [InMemoryAlimentacaoRepository]; a
-/// implementação definitiva consumirá a API Django (CLAUDE.md), sem banco
-/// local como fonte principal.
+/// Alimentação e hidratação de uma pessoa cuidada ([pacienteId] é o UUID
+/// dela na API).
 abstract interface class AlimentacaoRepository {
-  Future<List<Refeicao>> fetchRefeicoes();
-  Future<Refeicao> setRefeicaoCompleted(String id, {required bool completed});
+  /// Refeições planejadas de hoje (com `completed`), outras refeições de
+  /// hoje e a hidratação com a meta. "Hoje" é o dia no fuso da pessoa.
+  Future<AlimentacaoHoje> today(String pacienteId);
 
-  /// Refeições avulsas de hoje (na API: `food-records` de hoje sem
-  /// `meal_plan_item`).
-  Future<List<RefeicaoAvulsa>> fetchRefeicoesAvulsas();
+  /// Plano alimentar (só os itens ativos, ou só os desativados).
+  Future<List<ItemPlanoAlimentar>> listMealPlan(
+    String pacienteId, {
+    bool active = true,
+  });
 
-  /// Registra uma refeição avulsa. Na API: `POST .../nutrition/food-records/`.
-  Future<RefeicaoAvulsa> addRefeicaoAvulsa(RefeicaoAvulsaDraft draft);
+  /// Adiciona um item ao fim do plano.
+  Future<ItemPlanoAlimentar> createMealPlanItem(
+    String pacienteId,
+    ItemPlanoDraft draft,
+  );
 
-  /// Registros de água de hoje e a meta.
-  Future<Hidratacao> fetchHidratacao();
+  /// Edita um item do plano ([fields] já no formato da API). Os registros
+  /// já feitos não mudam (guardam uma cópia).
+  Future<ItemPlanoAlimentar> updateMealPlanItem(
+    String pacienteId,
+    int id,
+    Map<String, dynamic> fields,
+  );
 
-  /// Registra [amountMl] de água e devolve o registro criado. Na API:
-  /// `POST .../nutrition/hydration/`.
-  Future<RegistroAgua> addAgua(int amountMl);
+  /// Exclui um item do plano. Os registros já feitos a partir dele
+  /// continuam no histórico (com `meal_plan_item` vazio).
+  Future<void> deleteMealPlanItem(String pacienteId, int id);
 
-  /// Remove um registro de água (ex.: "Desfazer"). Na API:
-  /// `DELETE .../nutrition/hydration/{id}/`.
-  Future<void> removeAgua(int registroId);
-  Future<List<DiaPlanejamento>> fetchPlanejamentoSemanal();
+  /// Histórico de refeições, das mais recentes para as mais antigas. [date],
+  /// [from] e [to] (inclusivos) são dias no fuso da pessoa.
+  Future<List<RegistroRefeicao>> listFoodRecords(
+    String pacienteId, {
+    DateTime? date,
+    DateTime? from,
+    DateTime? to,
+  });
+
+  /// Confirma a refeição planejada de hoje ("Confirmar refeição"): cria o
+  /// registro dela (ou devolve o existente, se já foi confirmada).
+  Future<RegistroRefeicao> confirmMeal(String pacienteId, int planItemId);
+
+  /// Registra uma refeição avulsa de hoje ("Adicionar Refeição").
+  Future<RegistroRefeicao> createFoodRecord(
+    String pacienteId,
+    RefeicaoAvulsaDraft draft,
+  );
+
+  /// Registra [amountMl] de água agora e devolve o registro criado.
+  Future<RegistroAgua> addHydration(String pacienteId, int amountMl);
+
+  /// Remove um registro de água ("Desfazer").
+  Future<void> deleteHydration(String pacienteId, int registroId);
 }
 
-/// Repositório em memória, iniciado com os dados fixos do protótipo
-/// (`AlimentacaoScreen.tsx`). Os dados duram enquanto o app estiver aberto.
-class InMemoryAlimentacaoRepository implements AlimentacaoRepository {
-  /// [aguaMl]: registros de água iniciais de hoje (um por item).
-  InMemoryAlimentacaoRepository({
-    List<Refeicao>? refeicoes,
-    List<int>? aguaMl,
-    this.goalMl = 2000,
-    List<DiaPlanejamento>? planejamento,
-    DateTime Function()? clock,
-  }) : _refeicoes = [...(refeicoes ?? seedRefeicoes)],
-       _planejamento = [...(planejamento ?? seedPlanejamento)],
-       _clock = clock ?? DateTime.now {
-    for (final amount in aguaMl ?? seedAguaMl) {
-      _agua.add(
-        RegistroAgua(id: _nextId++, amountMl: amount, recordedAt: _clock()),
+/// [AlimentacaoRepository] pela API Django:
+/// `care-recipients/{uuid}/nutrition/` (`today/`, `meal-plan/`,
+/// `food-records/` e `hydration/`).
+class ApiAlimentacaoRepository implements AlimentacaoRepository {
+  const ApiAlimentacaoRepository(this._client);
+
+  final ApiClient _client;
+
+  static String _base(String pacienteId) =>
+      'care-recipients/$pacienteId/nutrition/';
+
+  static RegistroRefeicao _foodRecord(dynamic json) =>
+      RegistroRefeicao.fromJson(json as Map<String, dynamic>);
+
+  @override
+  Future<AlimentacaoHoje> today(String pacienteId) async =>
+      AlimentacaoHoje.fromJson(
+        await _client.get('${_base(pacienteId)}today/') as Map<String, dynamic>,
       );
-    }
-  }
 
-  /// Dados iniciais de cada pessoa cuidada fictícia: os do protótipo para a
-  /// Maria, outros para o José e nenhum registro para pessoas novas (só a
-  /// meta de água padrão do app).
-  factory InMemoryAlimentacaoRepository.forPaciente(
+  @override
+  Future<List<ItemPlanoAlimentar>> listMealPlan(
+    String pacienteId, {
+    bool active = true,
+  }) async => [
+    for (final item in await _client.get(
+      '${_base(pacienteId)}meal-plan/',
+      query: {'active': active ? 'true' : 'false'},
+    ) as List)
+      ItemPlanoAlimentar.fromJson(item as Map<String, dynamic>),
+  ];
+
+  static ItemPlanoAlimentar _planItem(dynamic json) =>
+      ItemPlanoAlimentar.fromJson(json as Map<String, dynamic>);
+
+  @override
+  Future<ItemPlanoAlimentar> createMealPlanItem(
     String pacienteId,
-  ) => switch (pacienteId) {
-    PacientesMock.mariaId => InMemoryAlimentacaoRepository(),
-    PacientesMock.joseId => InMemoryAlimentacaoRepository(
-      refeicoes: seedRefeicoesJose,
-      aguaMl: const [300, 300],
-      planejamento: seedPlanejamentoJose,
-    ),
-    _ => InMemoryAlimentacaoRepository(
-      refeicoes: const [],
-      aguaMl: const [],
-      planejamento: [
-        for (final d in const ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'])
-          DiaPlanejamento(label: d, status: StatusDiaPlanejamento.incompleto),
-      ],
-    ),
-  };
+    ItemPlanoDraft draft,
+  ) async => _planItem(
+    await _client.post('${_base(pacienteId)}meal-plan/', data: draft.toJson()),
+  );
 
-  static const seedRefeicoesJose = [
-    Refeicao(
-      id: 'breakfast',
-      name: 'Café da manhã',
-      time: '08:00',
-      tipo: TipoRefeicao.cafeDaManha,
-      description: 'Mingau de aveia + banana',
-      completed: true,
-    ),
-    Refeicao(
-      id: 'lunch',
-      name: 'Almoço',
-      time: '12:30',
-      tipo: TipoRefeicao.almoco,
-      description: 'Peixe + purê + legumes',
-      completed: false,
-    ),
-    Refeicao(
-      id: 'dinner',
-      name: 'Jantar',
-      time: '19:30',
-      tipo: TipoRefeicao.jantar,
-      description: 'Sopa de legumes',
-      completed: false,
-    ),
+  @override
+  Future<ItemPlanoAlimentar> updateMealPlanItem(
+    String pacienteId,
+    int id,
+    Map<String, dynamic> fields,
+  ) async => _planItem(
+    await _client.patch('${_base(pacienteId)}meal-plan/$id/', data: fields),
+  );
+
+  @override
+  Future<void> deleteMealPlanItem(String pacienteId, int id) =>
+      _client.delete('${_base(pacienteId)}meal-plan/$id/');
+
+  @override
+  Future<List<RegistroRefeicao>> listFoodRecords(
+    String pacienteId, {
+    DateTime? date,
+    DateTime? from,
+    DateTime? to,
+  }) async => [
+    for (final item in await _client.get(
+      '${_base(pacienteId)}food-records/',
+      query: {
+        if (date != null) 'date': formatApiDate(date),
+        if (from != null) 'from': formatApiDate(from),
+        if (to != null) 'to': formatApiDate(to),
+      },
+    ) as List)
+      _foodRecord(item),
   ];
 
-  static const seedPlanejamentoJose = [
-    DiaPlanejamento(label: 'Seg', status: StatusDiaPlanejamento.completo),
-    DiaPlanejamento(label: 'Ter', status: StatusDiaPlanejamento.parcial),
-    DiaPlanejamento(label: 'Qua', status: StatusDiaPlanejamento.parcial),
-    DiaPlanejamento(label: 'Qui', status: StatusDiaPlanejamento.incompleto),
-    DiaPlanejamento(label: 'Sex', status: StatusDiaPlanejamento.incompleto),
-    DiaPlanejamento(label: 'Sáb', status: StatusDiaPlanejamento.incompleto),
-    DiaPlanejamento(label: 'Dom', status: StatusDiaPlanejamento.incompleto),
-  ];
-
-  static const seedRefeicoes = [
-    Refeicao(
-      id: 'breakfast',
-      name: 'Café da manhã',
-      time: '07:00',
-      tipo: TipoRefeicao.cafeDaManha,
-      description: 'Leite + pão integral + fruta',
-      completed: true,
+  @override
+  Future<RegistroRefeicao> confirmMeal(
+    String pacienteId,
+    int planItemId,
+  ) async => _foodRecord(
+    await _client.post(
+      '${_base(pacienteId)}food-records/',
+      data: {'meal_plan_item': planItemId},
     ),
-    Refeicao(
-      id: 'lunch',
-      name: 'Almoço',
-      time: '12:00',
-      tipo: TipoRefeicao.almoco,
-      description: 'Arroz + feijão + frango + salada',
-      completed: true,
+  );
+
+  @override
+  Future<RegistroRefeicao> createFoodRecord(
+    String pacienteId,
+    RefeicaoAvulsaDraft draft,
+  ) async => _foodRecord(
+    await _client.post(
+      '${_base(pacienteId)}food-records/',
+      data: draft.toJson(),
     ),
-    Refeicao(
-      id: 'snack',
-      name: 'Lanche',
-      time: '15:00',
-      tipo: TipoRefeicao.lanche,
-      description: 'Iogurte + castanhas',
-      completed: false,
-    ),
-    Refeicao(
-      id: 'dinner',
-      name: 'Jantar',
-      time: '19:00',
-      tipo: TipoRefeicao.jantar,
-      description: 'Sopa leve + legumes',
-      completed: false,
-    ),
-  ];
-
-  /// 1200 ml de água hoje, como no protótipo (`waterIntake` inicial).
-  static const seedAguaMl = [500, 400, 300];
-
-  static const seedPlanejamento = [
-    DiaPlanejamento(label: 'Seg', status: StatusDiaPlanejamento.completo),
-    DiaPlanejamento(label: 'Ter', status: StatusDiaPlanejamento.completo),
-    DiaPlanejamento(label: 'Qua', status: StatusDiaPlanejamento.completo),
-    DiaPlanejamento(label: 'Qui', status: StatusDiaPlanejamento.parcial),
-    DiaPlanejamento(label: 'Sex', status: StatusDiaPlanejamento.incompleto),
-    DiaPlanejamento(label: 'Sáb', status: StatusDiaPlanejamento.incompleto),
-    DiaPlanejamento(label: 'Dom', status: StatusDiaPlanejamento.incompleto),
-  ];
-
-  final List<Refeicao> _refeicoes;
-
-  /// Meta diária de água (na API: `daily_water_goal_ml` da pessoa).
-  final int goalMl;
-  final _agua = <RegistroAgua>[];
-  final _avulsas = <RefeicaoAvulsa>[];
-  final List<DiaPlanejamento> _planejamento;
-  final DateTime Function() _clock;
-  int _nextId = 1;
+  );
 
   @override
-  Future<List<Refeicao>> fetchRefeicoes() async =>
-      List.unmodifiable(_refeicoes);
+  Future<RegistroAgua> addHydration(String pacienteId, int amountMl) async =>
+      RegistroAgua.fromJson(
+        await _client.post(
+          '${_base(pacienteId)}hydration/',
+          data: {'amount_ml': amountMl},
+        ) as Map<String, dynamic>,
+      );
 
   @override
-  Future<Refeicao> setRefeicaoCompleted(
-    String id, {
-    required bool completed,
-  }) async {
-    final index = _refeicoes.indexWhere((r) => r.id == id);
-    if (index < 0) throw StateError('Refeição $id não encontrada');
-    final updated = _refeicoes[index].copyWith(completed: completed);
-    _refeicoes[index] = updated;
-    return updated;
-  }
-
-  @override
-  Future<List<RefeicaoAvulsa>> fetchRefeicoesAvulsas() async =>
-      List.unmodifiable(_avulsas);
-
-  @override
-  Future<RefeicaoAvulsa> addRefeicaoAvulsa(RefeicaoAvulsaDraft draft) async {
-    final refeicao = RefeicaoAvulsa(
-      id: _nextId++,
-      name: draft.name,
-      tipo: draft.tipo,
-      date: draft.date,
-      time: draft.time,
-      description: draft.description,
-    );
-    _avulsas.add(refeicao);
-    return refeicao;
-  }
-
-  @override
-  Future<Hidratacao> fetchHidratacao() async =>
-      Hidratacao.fromRegistros(goalMl: goalMl, registros: _agua);
-
-  @override
-  Future<RegistroAgua> addAgua(int amountMl) async {
-    if (amountMl <= 0) {
-      throw ArgumentError.value(amountMl, 'amountMl', 'deve ser positivo');
-    }
-    final registro = RegistroAgua(
-      id: _nextId++,
-      amountMl: amountMl,
-      recordedAt: _clock(),
-    );
-    _agua.add(registro);
-    return registro;
-  }
-
-  @override
-  Future<void> removeAgua(int registroId) async =>
-      _agua.removeWhere((r) => r.id == registroId);
-
-  @override
-  Future<List<DiaPlanejamento>> fetchPlanejamentoSemanal() async =>
-      List.unmodifiable(_planejamento);
+  Future<void> deleteHydration(String pacienteId, int registroId) =>
+      _client.delete('${_base(pacienteId)}hydration/$registroId/');
 }

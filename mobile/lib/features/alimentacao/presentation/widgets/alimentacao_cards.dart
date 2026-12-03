@@ -8,33 +8,39 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_badge.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_progress_bar.dart';
+import '../../../../core/widgets/app_text_link.dart';
 import '../../../../core/widgets/app_titled_card.dart';
 import '../../../../core/widgets/lucide_icon.dart';
 import '../../domain/hidratacao.dart';
 import '../../domain/planejamento_semanal.dart';
 import '../../domain/recomendacao.dart';
 import '../../domain/refeicao.dart';
-import '../../domain/refeicao_avulsa.dart';
 
 TextStyle _small(Color color) =>
     AppTypography.inter(size: 14, lineHeight: 20, color: color);
 
 /// Card "Refeições do Dia": as [refeicoes] a 12px uma da outra
-/// (`space-y-3`).
+/// (`space-y-3`). Com [onManagePlan], 12px abaixo, à direita, o link
+/// discreto "Gerenciar plano" (14px/500, `success`; melhoria aprovada na
+/// etapa 12E).
 class RefeicoesDoDiaCard extends StatelessWidget {
   const RefeicoesDoDiaCard({
     super.key,
     required this.refeicoes,
     required this.onConfirm,
     this.avulsas = const [],
+    this.onManagePlan,
   });
 
   final List<Refeicao> refeicoes;
   final ValueChanged<Refeicao> onConfirm;
 
-  /// Refeições de hoje registradas em "Adicionar Refeição", depois das
-  /// planejadas.
-  final List<RefeicaoAvulsa> avulsas;
+  /// Outras refeições de hoje (avulsas, de "Adicionar Refeição", ou de
+  /// itens que saíram do plano), depois das planejadas.
+  final List<RegistroRefeicao> avulsas;
+
+  /// Abre "Gerenciar plano".
+  final VoidCallback? onManagePlan;
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +70,23 @@ class RefeicoesDoDiaCard extends StatelessWidget {
               refeicao: avulsas[i],
             ),
           ],
+          if (onManagePlan != null) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: AppTextLink(
+                key: const ValueKey('gerenciar-plano'),
+                label: 'Gerenciar plano',
+                style: AppTypography.inter(
+                  size: 14,
+                  lineHeight: 20,
+                  weight: FontWeight.w500,
+                  color: context.careSyncColors.success,
+                ),
+                onPressed: onManagePlan,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -84,16 +107,17 @@ class RefeicaoItem extends StatelessWidget {
     super.key,
     required Refeicao refeicao,
     required VoidCallback this.onConfirm,
-  }) : id = refeicao.id,
+  }) : id = '${refeicao.id}',
        name = refeicao.name,
        time = refeicao.time,
        description = refeicao.description,
        icon = iconFor(refeicao.tipo),
        completed = refeicao.completed;
 
-  /// Refeição avulsa ("Adicionar Refeição"): já feita, no estilo de
-  /// confirmada e sem o botão de confirmar; sem tipo, o ícone de talheres.
-  RefeicaoItem.avulsa({super.key, required RefeicaoAvulsa refeicao})
+  /// Refeição registrada fora do plano ("Adicionar Refeição"): já feita, no
+  /// estilo de confirmada e sem o botão de confirmar; sem tipo, o ícone de
+  /// talheres.
+  RefeicaoItem.avulsa({super.key, required RegistroRefeicao refeicao})
     : id = 'avulsa-${refeicao.id}',
       name = refeicao.name,
       time = refeicao.time,
@@ -222,6 +246,10 @@ class RefeicaoItem extends StatelessWidget {
 /// progresso de 12px (`h-3`, 8px abaixo — `mb-2`) e, 16px abaixo
 /// (`space-y-4`), os botões `outline` de quantidade, divididos igualmente
 /// a 8px um do outro (`flex gap-2`).
+///
+/// Valores da API: o total é o real (pode passar da meta), a barra e o
+/// percentual param em 100%. Pedido na etapa 12E, abaixo da barra: quanto
+/// falta para a meta (14px, `muted-foreground`).
 class HidratacaoCard extends StatelessWidget {
   const HidratacaoCard({
     super.key,
@@ -247,13 +275,13 @@ class HidratacaoCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  '${hidratacao.intakeMl}ml / ${hidratacao.goalMl}ml',
+                  '${hidratacao.consumedMl}ml / ${hidratacao.goalMl}ml',
                   style: _small(colors.mutedForeground),
                 ),
               ),
               const SizedBox(width: 8),
               Text(
-                '${hidratacao.percent}%',
+                '${hidratacao.progressPercent}%',
                 style: AppTypography.inter(
                   size: 16,
                   lineHeight: 24,
@@ -268,6 +296,14 @@ class HidratacaoCard extends StatelessWidget {
             value: hidratacao.progress,
             height: 12,
             semanticLabel: 'Hidratação',
+          ),
+          const SizedBox(height: 8),
+          Text(
+            hidratacao.remainingMl > 0
+                ? 'Faltam ${hidratacao.remainingMl}ml para a meta'
+                : 'Meta do dia atingida',
+            key: const ValueKey('agua-restante'),
+            style: _small(colors.mutedForeground),
           ),
           const SizedBox(height: 16),
           Row(

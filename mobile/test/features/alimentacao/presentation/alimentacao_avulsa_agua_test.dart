@@ -8,37 +8,38 @@ import 'package:caresync/core/router/route_paths.dart';
 import 'package:caresync/core/session/current_user.dart';
 import 'package:caresync/core/theme/app_theme.dart';
 import 'package:caresync/core/widgets/app_progress_bar.dart';
-import 'package:caresync/features/alimentacao/data/alimentacao_repository.dart';
-import 'package:caresync/features/alimentacao/domain/refeicao_avulsa.dart';
+import 'package:caresync/features/alimentacao/domain/hidratacao.dart';
+import 'package:caresync/features/alimentacao/domain/refeicao.dart';
 import 'package:caresync/features/alimentacao/presentation/alimentacao_screen.dart';
 import 'package:caresync/features/alimentacao/presentation/widgets/alimentacao_cards.dart';
 import 'package:caresync/features/alimentacao/state/alimentacao_providers.dart';
 import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 
+import '../../../helpers/fake_alimentacao_repository.dart';
 import '../../../helpers/fake_session.dart';
 
 final _today = DateTime(2026, 12, 1);
 
-/// [scoped] `true` usa um repositório por pessoa cuidada (troca de pessoa).
+/// API falsa da Maria e do José ([FakeAlimentacaoRepository.demo]).
+late FakeAlimentacaoRepository _repo;
+const _maria = PacientesMock.mariaId;
+const _jose = PacientesMock.joseId;
+
 Future<ProviderContainer> _pump(
   WidgetTester tester, {
-  bool scoped = false,
   Size size = const Size(390, 844),
   ThemeData? theme,
 }) async {
+  _repo = FakeAlimentacaoRepository.demo(today: _today);
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        ...signedIn(),
+        ...signedInWith(alimentacao: _repo),
         currentDateProvider.overrideWithValue(_today),
-        if (!scoped)
-          alimentacaoRepositoryProvider.overrideWithValue(
-            InMemoryAlimentacaoRepository(),
-          ),
       ],
       child: MaterialApp.router(
         theme: theme ?? AppTheme.light,
@@ -113,8 +114,11 @@ Future<void> _fillAndAdd(
   await tester.pumpAndSettle();
 }
 
-List<RefeicaoAvulsa> _avulsas(ProviderContainer c) =>
-    c.read(refeicoesAvulsasProvider).value!;
+List<RegistroRefeicao> _avulsas(ProviderContainer c) =>
+    c.read(alimentacaoHojeProvider).value!.outrosRegistros;
+
+Hidratacao _agua(ProviderContainer c) =>
+    c.read(alimentacaoHojeProvider).value!.hidratacao;
 
 void main() {
   group('Adicionar Refeição', () {
@@ -135,6 +139,16 @@ void main() {
       expect(saved.date, _today);
       expect(saved.time, '');
       expect(saved.tipo, isNull);
+      // POST real, sem o dia (a API usa hoje no fuso da pessoa).
+      expect(_repo.calls, contains('create-food $_maria'));
+      expect(_repo.foodBodies.single, {
+        'name': 'Lanche da tarde',
+        'description': 'Banana com aveia',
+      });
+      expect(
+        _repo.of(_maria).refeicoes.map((r) => r.name),
+        contains('Lanche da tarde'),
+      );
 
       final item = find.byKey(ValueKey('refeicao-avulsa-${saved.id}'));
       expect(item, findsOneWidget);
@@ -181,6 +195,7 @@ void main() {
       expect(find.text('Informe o nome da refeição.'), findsOneWidget);
       expect(find.text('Adicionar Refeição'), findsOneWidget);
       expect(_avulsas(container), isEmpty);
+      expect(_repo.calls.where((c) => c.startsWith('create')), isEmpty);
 
       // Digitar limpa o erro.
       await tester.enterText(
@@ -224,11 +239,11 @@ void main() {
   group('Água: registros e Desfazer', () {
     testWidgets('Cada toque cria um registro e soma no total', (tester) async {
       final container = await _pump(tester);
-      final before = container.read(hidratacaoProvider).value!.registros;
+      final before = _agua(container).registros;
       expect(before.map((r) => r.amountMl), [500, 400, 300]); // 1200 ml
 
       await _tapVisible(tester, find.text('+200ml'));
-      final after = container.read(hidratacaoProvider).value!;
+      final after = _agua(container);
       expect(after.registros, hasLength(4));
       expect(after.registros.last.amountMl, 200);
       expect(find.text('1400ml / 2000ml'), findsOneWidget);
@@ -250,7 +265,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Só o +300 sai; o +200 anterior e os iniciais continuam.
-      final registros = container.read(hidratacaoProvider).value!.registros;
+      final registros = _agua(container).registros;
       expect(registros.map((r) => r.amountMl), [500, 400, 300, 200]);
       expect(find.text('1400ml / 2000ml'), findsOneWidget);
       expect(find.text('70%'), findsOneWidget);
@@ -270,11 +285,14 @@ void main() {
       expect(find.text('1700ml / 2000ml'), findsOneWidget);
 
       await _tapVisible(tester, find.text('+500ml'));
-      expect(find.text('2000ml / 2000ml'), findsOneWidget); // travado na meta
+      // Total real acima da meta; barra e percentual em 100%.
+      expect(find.text('2200ml / 2000ml'), findsOneWidget);
+      expect(find.text('100%'), findsOneWidget);
       expect(
         container
-            .read(hidratacaoProvider)
+            .read(alimentacaoHojeProvider)
             .value!
+            .hidratacao
             .registros
             .fold(0, (s, r) => s + r.amountMl),
         2200,
@@ -294,7 +312,7 @@ void main() {
 
       expect(find.text('Desfazer'), findsNothing);
       expect(find.text('1500ml / 2000ml'), findsOneWidget);
-      expect(container.read(hidratacaoProvider).value!.registros, hasLength(4));
+      expect(_agua(container).registros, hasLength(4));
     });
 
     testWidgets('Registros iguais seguidos são independentes', (tester) async {
@@ -302,23 +320,21 @@ void main() {
       await _tapVisible(tester, find.text('+200ml'));
       await _waitToasts(tester);
       await _tapVisible(tester, find.text('+200ml'));
-      final ids = [
-        for (final r in container.read(hidratacaoProvider).value!.registros)
-          r.id,
-      ];
+      final ids = [for (final r in _agua(container).registros) r.id];
       expect(ids.toSet(), hasLength(ids.length)); // ids distintos
 
       await tester.tap(find.text('Desfazer'));
       await tester.pumpAndSettle();
-      final remaining = container.read(hidratacaoProvider).value!.registros;
+      final remaining = _agua(container).registros;
       expect(remaining.map((r) => r.id), ids.sublist(0, ids.length - 1));
+      expect(_repo.calls, contains('delete-water $_maria ${ids.last}'));
       expect(find.text('1400ml / 2000ml'), findsOneWidget);
       await _waitToasts(tester);
     });
   });
 
   testWidgets('Maria e José: refeições e água não se misturam', (tester) async {
-    final container = await _pump(tester, scoped: true);
+    final container = await _pump(tester);
 
     // Maria: uma refeição avulsa e +200 ml.
     await _openAdd(tester);
@@ -329,24 +345,20 @@ void main() {
     expect(find.text('1400ml / 2000ml'), findsOneWidget);
 
     // José: nada da Maria; registra +300 e desfaz.
-    container
-        .read(pacienteAtivoIdProvider.notifier)
-        .select(PacientesMock.joseId);
+    container.read(pacienteAtivoIdProvider.notifier).select(_jose);
     await tester.pumpAndSettle();
     expect(find.text('Ceia da Maria'), findsNothing);
     expect(_avulsas(container), isEmpty);
-    expect(find.text('600ml / 2000ml'), findsOneWidget);
+    expect(find.text('600ml / 1500ml'), findsOneWidget);
     await _tapVisible(tester, find.text('+300ml'));
-    expect(find.text('900ml / 2000ml'), findsOneWidget);
+    expect(find.text('900ml / 1500ml'), findsOneWidget);
     await tester.tap(find.text('Desfazer'));
     await tester.pumpAndSettle();
-    expect(find.text('600ml / 2000ml'), findsOneWidget);
+    expect(find.text('600ml / 1500ml'), findsOneWidget);
     await _waitToasts(tester);
 
     // De volta à Maria: tudo dela continua.
-    container
-        .read(pacienteAtivoIdProvider.notifier)
-        .select(PacientesMock.mariaId);
+    container.read(pacienteAtivoIdProvider.notifier).select(_maria);
     await tester.pumpAndSettle();
     expect(find.text('Ceia da Maria'), findsOneWidget);
     expect(find.text('1400ml / 2000ml'), findsOneWidget);
@@ -355,21 +367,24 @@ void main() {
   testWidgets('Desfazer depois de trocar de pessoa apaga na pessoa certa', (
     tester,
   ) async {
-    final container = await _pump(tester, scoped: true);
+    final container = await _pump(tester);
     await _tapVisible(tester, find.text('+500ml')); // Maria: 1700
+    final criado = _repo.of(_maria).agua.last.id;
     // Troca para o José com o toast da Maria ainda na tela.
-    container
-        .read(pacienteAtivoIdProvider.notifier)
-        .select(PacientesMock.joseId);
+    container.read(pacienteAtivoIdProvider.notifier).select(_jose);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Desfazer'));
     await tester.pumpAndSettle();
 
-    // O José não perde nada; o registro desfeito era da Maria.
-    expect(find.text('600ml / 2000ml'), findsOneWidget);
-    container
-        .read(pacienteAtivoIdProvider.notifier)
-        .select(PacientesMock.mariaId);
+    // DELETE no UUID da Maria, com o id exato; o José não perde nada.
+    expect(_repo.calls, contains('delete-water $_maria $criado'));
+    expect(
+      _repo.calls.where((c) => c.startsWith('delete-water $_jose')),
+      isEmpty,
+    );
+    expect(_repo.of(_jose).agua, hasLength(2));
+    expect(find.text('600ml / 1500ml'), findsOneWidget);
+    container.read(pacienteAtivoIdProvider.notifier).select(_maria);
     await tester.pumpAndSettle();
     expect(find.text('1200ml / 2000ml'), findsOneWidget);
     await _waitToasts(tester);
