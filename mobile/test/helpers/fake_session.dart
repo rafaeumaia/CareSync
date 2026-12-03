@@ -1,11 +1,14 @@
 import 'package:caresync/core/session/current_user.dart';
 import 'package:caresync/core/storage/active_care_recipient_store.dart';
 import 'package:caresync/features/consultas/state/consultas_providers.dart';
+import 'package:caresync/features/medicacoes/data/medicacao_repository.dart';
+import 'package:caresync/features/medicacoes/state/medicacoes_providers.dart';
 import 'package:caresync/features/auth/domain/auth_state.dart';
 import 'package:caresync/features/auth/state/auth_providers.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 
 import 'fake_consulta_repository.dart';
+import 'fake_medicacao_repository.dart';
 import 'fake_paciente_repository.dart';
 
 /// Conta usada nos testes das telas (os dados de demonstração do app).
@@ -45,24 +48,41 @@ List<dynamic> signedInWith({
   CurrentUser user = testUser,
   FakePacienteRepository? pacientes,
   FakeConsultaRepository? consultas,
+  MedicacaoRepository? medicacoes,
   ActiveCareRecipientStore? store,
 }) => [
   authControllerProvider.overrideWith(
     () => FixedAuthController(Authenticated(user)),
   ),
-  ...demoPacientes(repository: pacientes, consultas: consultas, store: store),
+  ...demoPacientes(
+    repository: pacientes,
+    consultas: consultas,
+    medicacoes: medicacoes,
+    store: store,
+  ),
 ];
 
 /// Sem API: as pessoas cuidadas de cada conta são a Maria e o José
 /// ([FakePacienteRepository.demo], um armazenamento novo por conta, como o
 /// backend), ou [repository]; as consultas delas são as de demonstração
 /// ([FakeConsultaRepository.demo], com "hoje" = `currentDateProvider`), ou
-/// [consultas]; a pessoa ativa fica numa preferência em memória ([store]).
+/// [consultas]; os medicamentos são os de demonstração
+/// ([FakeMedicacaoRepository.demo]), ou [medicacoes]; a pessoa ativa fica
+/// numa preferência em memória ([store]).
 List<dynamic> demoPacientes({
   FakePacienteRepository? repository,
   FakeConsultaRepository? consultas,
+  MedicacaoRepository? medicacoes,
   ActiveCareRecipientStore? store,
 }) => [
+  if (medicacoes != null)
+    medicacaoRepositoryProvider.overrideWithValue(medicacoes)
+  else
+    medicacaoRepositoryProvider.overrideWith((ref) {
+      ref.watch(sessionAccountIdProvider);
+      final today = ref.watch(currentDateProvider);
+      return FakeMedicacaoRepository.demo(today: () => today);
+    }),
   if (consultas != null)
     consultaRepositoryProvider.overrideWithValue(consultas)
   else

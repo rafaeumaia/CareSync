@@ -111,14 +111,22 @@ class ConsultasReportSection {
   final List<Consulta> realizadas;
 }
 
-/// Medicamentos cadastrados. O app não guarda histórico de doses por
-/// data: a lista é a atual e a situação ("Tomado"/"Pendente") é a de hoje,
-/// mostrada só quando hoje está no período ([statusDate]).
+/// Medicamentos ativos. O relatório local ainda não lê o histórico de
+/// doses por data: a lista é a atual e a situação é a das doses de hoje
+/// ([doses], da API), mostrada só quando hoje está no período
+/// ([statusDate]).
 class MedicacoesReportSection {
-  const MedicacoesReportSection({required this.medicacoes, this.statusDate});
+  const MedicacoesReportSection({
+    required this.medicacoes,
+    this.statusDate,
+    this.doses = const {},
+  });
 
   final List<Medicacao> medicacoes;
   final DateTime? statusDate;
+
+  /// Doses de hoje por medicamento.
+  final Map<int, List<DoseMedicacao>> doses;
 }
 
 /// Dados que o app guarda só para o dia atual (refeições, hidratação).

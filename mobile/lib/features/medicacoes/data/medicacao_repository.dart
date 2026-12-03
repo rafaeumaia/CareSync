@@ -1,122 +1,139 @@
-import '../../pacientes/data/paciente_repository.dart';
+import '../../../core/api/api_client.dart';
 import '../domain/medicacao.dart';
 
-/// Contrato de acesso às medicações.
+/// Contrato de acesso aos medicamentos de uma pessoa cuidada e às doses.
 ///
-/// Hoje implementado em memória por [InMemoryMedicacaoRepository]; a
-/// implementação definitiva consumirá a API Django (CLAUDE.md), sem banco
-/// local como fonte principal.
+/// [pacienteId] é sempre o id (UUID em texto) da pessoa ativa; ids de
+/// medicamento, horário e tomada são inteiros. Falhas chegam como
+/// `ApiException`.
 abstract interface class MedicacaoRepository {
-  Future<List<Medicacao>> fetchAll();
-  Future<Medicacao> add(MedicacaoDraft draft);
-  Future<Medicacao> setTaken(int id, {required bool taken});
-  Future<void> delete(int id);
+  /// Medicamentos ativos da pessoa, com os horários, na ordem da API.
+  Future<List<Medicacao>> list(String pacienteId);
+
+  /// Doses de hoje (no fuso da pessoa) dos medicamentos ativos.
+  Future<DosesDeHoje> today(String pacienteId);
+
+  /// Cadastra o medicamento já com os horários (uma transação na API).
+  Future<Medicacao> create(String pacienteId, MedicacaoDraft draft);
+
+  /// Altera só [fields] (`name`, `dosage`, `frequency`).
+  Future<Medicacao> update(
+    String pacienteId,
+    int medicacaoId,
+    Map<String, dynamic> fields,
+  );
+
+  Future<HorarioMedicacao> addSchedule(
+    String pacienteId,
+    int medicacaoId,
+    HorarioMedicacao schedule,
+  );
+
+  /// Remove o horário (o histórico de tomadas dele é mantido pela API).
+  Future<void> removeSchedule(String pacienteId, int medicacaoId, int id);
+
+  /// Desativa: a API não apaga o medicamento (`is_active=false`), mantendo
+  /// horários e histórico de tomadas.
+  Future<void> deactivate(String pacienteId, int medicacaoId);
+
+  /// Marca a dose de hoje como tomada: do horário [scheduleId], ou a dose
+  /// sem horário (nulo). Repetir devolve a mesma tomada (idempotente).
+  Future<TomadaMedicacao> markTaken(
+    String pacienteId,
+    int medicacaoId, {
+    int? scheduleId,
+  });
+
+  /// Desfaz a tomada [intakeId] (a dose volta a pendente).
+  Future<void> undoTaken(String pacienteId, int medicacaoId, int intakeId);
+
+  /// Medicamentos ativos de todas as pessoas cuidadas da conta, para os
+  /// lembretes locais.
+  Future<List<MedicacaoDaConta>> listForAccount();
 }
 
-/// Repositório em memória, iniciado com as medicações fixas do protótipo
-/// (`MedicacoesScreen.tsx`). Os dados duram enquanto o app estiver aberto.
-class InMemoryMedicacaoRepository implements MedicacaoRepository {
-  InMemoryMedicacaoRepository({
-    List<Medicacao>? initial,
-    DateTime Function()? clock,
-  }) : _items = [...(initial ?? seed)],
-       _clock = clock ?? DateTime.now;
+/// Medicamentos pela API Django
+/// (`care-recipients/{pacienteId}/medications/` e `me/medications/`).
+class ApiMedicacaoRepository implements MedicacaoRepository {
+  const ApiMedicacaoRepository(this._client);
 
-  /// Data de referência do protótipo ("Segunda-feira, 27 de Outubro").
-  static final _seedDate = DateTime(2025, 10, 27);
+  final ApiClient _client;
 
-  /// Medicações iniciais de cada pessoa cuidada fictícia: as do protótipo
-  /// para a Maria, duas para o José e nenhuma para pessoas novas. Os ids
-  /// não se repetem entre pessoas (são também os ids dos lembretes).
-  static List<Medicacao> seedFor(String pacienteId) => switch (pacienteId) {
-    PacientesMock.mariaId => seed,
-    PacientesMock.joseId => seedJose,
-    _ => const [],
-  };
+  static String _list(String pacienteId) =>
+      'care-recipients/$pacienteId/medications/';
+  static String _detail(String pacienteId, int id) =>
+      '${_list(pacienteId)}$id/';
+  static String _schedules(String pacienteId, int id) =>
+      '${_detail(pacienteId, id)}schedules/';
+  static String _intakes(String pacienteId, int id) =>
+      '${_detail(pacienteId, id)}intakes/';
 
-  static final seedJose = [
-    Medicacao(
-      id: 101,
-      name: 'Cálcio + Vitamina D',
-      dosage: '600mg',
-      frequency: 'Diariamente',
-      time: '12:00',
-      taken: false,
-      createdAt: _seedDate,
-    ),
-    Medicacao(
-      id: 102,
-      name: 'Paracetamol',
-      dosage: '750mg',
-      frequency: 'Quando necessário',
-      time: '08:00',
-      taken: false,
-      createdAt: _seedDate,
-    ),
+  static Medicacao _medicacao(dynamic json) =>
+      Medicacao.fromJson(json as Map<String, dynamic>);
+
+  @override
+  Future<List<Medicacao>> list(String pacienteId) async => [
+    for (final item in await _client.get(_list(pacienteId)) as List)
+      _medicacao(item),
   ];
 
-  static final seed = [
-    Medicacao(
-      id: 1,
-      name: 'Losartana',
-      dosage: '50mg',
-      frequency: 'Diariamente',
-      time: '08:00',
-      taken: true,
-      createdAt: _seedDate,
-    ),
-    Medicacao(
-      id: 2,
-      name: 'Metformina',
-      dosage: '850mg',
-      frequency: '2x ao dia',
-      time: '14:00',
-      taken: false,
-      createdAt: _seedDate,
-    ),
-    Medicacao(
-      id: 3,
-      name: 'Sinvastatina',
-      dosage: '20mg',
-      frequency: 'Diariamente',
-      time: '21:00',
-      taken: false,
-      createdAt: _seedDate,
-    ),
+  @override
+  Future<DosesDeHoje> today(String pacienteId) async => DosesDeHoje.fromJson(
+    await _client.get('${_list(pacienteId)}today/') as Map<String, dynamic>,
+  );
+
+  @override
+  Future<Medicacao> create(String pacienteId, MedicacaoDraft draft) async =>
+      _medicacao(await _client.post(_list(pacienteId), data: draft.toJson()));
+
+  @override
+  Future<Medicacao> update(
+    String pacienteId,
+    int medicacaoId,
+    Map<String, dynamic> fields,
+  ) async => _medicacao(
+    await _client.patch(_detail(pacienteId, medicacaoId), data: fields),
+  );
+
+  @override
+  Future<HorarioMedicacao> addSchedule(
+    String pacienteId,
+    int medicacaoId,
+    HorarioMedicacao schedule,
+  ) async => HorarioMedicacao.fromJson(
+    await _client.post(
+      _schedules(pacienteId, medicacaoId),
+      data: schedule.toJson(),
+    ) as Map<String, dynamic>,
+  );
+
+  @override
+  Future<void> removeSchedule(String pacienteId, int medicacaoId, int id) =>
+      _client.delete('${_schedules(pacienteId, medicacaoId)}$id/');
+
+  @override
+  Future<void> deactivate(String pacienteId, int medicacaoId) =>
+      _client.delete(_detail(pacienteId, medicacaoId));
+
+  @override
+  Future<TomadaMedicacao> markTaken(
+    String pacienteId,
+    int medicacaoId, {
+    int? scheduleId,
+  }) async => TomadaMedicacao.fromJson(
+    await _client.post(
+      _intakes(pacienteId, medicacaoId),
+      data: {'schedule': ?scheduleId},
+    ) as Map<String, dynamic>,
+  );
+
+  @override
+  Future<void> undoTaken(String pacienteId, int medicacaoId, int intakeId) =>
+      _client.delete('${_intakes(pacienteId, medicacaoId)}$intakeId/');
+
+  @override
+  Future<List<MedicacaoDaConta>> listForAccount() async => [
+    for (final item in await _client.get('me/medications/') as List)
+      MedicacaoDaConta.fromJson(item as Map<String, dynamic>),
   ];
-
-  final List<Medicacao> _items;
-  final DateTime Function() _clock;
-
-  @override
-  Future<List<Medicacao>> fetchAll() async => List.unmodifiable(_items);
-
-  @override
-  Future<Medicacao> add(MedicacaoDraft draft) async {
-    final now = _clock();
-    final medicacao = Medicacao(
-      // `id: Date.now()` no protótipo.
-      id: now.microsecondsSinceEpoch,
-      name: draft.name,
-      dosage: draft.dosage,
-      frequency: draft.frequency,
-      time: draft.time,
-      taken: false,
-      createdAt: now,
-    );
-    _items.add(medicacao);
-    return medicacao;
-  }
-
-  @override
-  Future<Medicacao> setTaken(int id, {required bool taken}) async {
-    final index = _items.indexWhere((m) => m.id == id);
-    if (index < 0) throw StateError('Medicação $id não encontrada');
-    final updated = _items[index].copyWith(taken: taken);
-    _items[index] = updated;
-    return updated;
-  }
-
-  @override
-  Future<void> delete(int id) async => _items.removeWhere((m) => m.id == id);
 }

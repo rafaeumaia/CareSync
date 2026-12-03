@@ -9,7 +9,6 @@ import 'package:caresync/features/consultas/state/consultas_providers.dart';
 import 'package:caresync/features/dashboard/state/dashboard_providers.dart';
 import 'package:caresync/features/indicadores/domain/indicador.dart';
 import 'package:caresync/features/indicadores/state/indicadores_providers.dart';
-import 'package:caresync/features/medicacoes/domain/medicacao.dart';
 import 'package:caresync/features/medicacoes/domain/medicacao_reminder.dart';
 import 'package:caresync/features/medicacoes/state/medicacoes_providers.dart';
 import 'package:caresync/features/pacientes/data/paciente_repository.dart';
@@ -54,6 +53,12 @@ Future<List<Consulta>> _consultas(ProviderContainer c) async => [
 Future<List<Consulta>> _keepAlive(ProviderContainer c, ConsultasAba aba) {
   final sub = c.listen(consultasProvider(aba), (_, _) {});
   return c.read(consultasProvider(aba).future).whenComplete(sub.close);
+}
+
+/// Medicamentos da pessoa ativa (mantidos vivos durante a leitura).
+Future<MedicacoesView> _medicacoes(ProviderContainer c) {
+  final sub = c.listen(medicacoesProvider, (_, _) {});
+  return c.read(medicacoesProvider.future).whenComplete(sub.close);
 }
 
 void _select(ProviderContainer c, String id) =>
@@ -105,7 +110,7 @@ void main() {
       // Sem dados de saúde até que sejam registrados.
       _select(c, nova.id);
       expect(await _consultas(c), isEmpty);
-      expect(await c.read(medicacoesProvider.future), isEmpty);
+      expect((await _medicacoes(c)).medicacoes, isEmpty);
       expect(await c.read(indicadoresProvider.future), isEmpty);
       expect(await c.read(refeicoesProvider.future), isEmpty);
       expect((await c.read(hidratacaoProvider.future)).intakeMl, 0);
@@ -176,31 +181,38 @@ void main() {
 
     test('Medicamentos (e lembretes de todas as pessoas)', () async {
       final (c, gateway) = await _container();
-      List<String> names(List<Medicacao> l) => [for (final x in l) x.name];
+      List<String> names(MedicacoesView v) => [
+        for (final x in v.medicacoes) x.name,
+      ];
 
-      expect(names(await c.read(medicacoesProvider.future)), [
+      expect(names(await _medicacoes(c)), [
         'Losartana',
         'Metformina',
         'Sinvastatina',
       ]);
       _select(c, _jose);
-      expect(names(await c.read(medicacoesProvider.future)), [
-        'Cálcio + Vitamina D',
-        'Paracetamol',
-      ]);
+      final sub = c.listen(medicacoesProvider, (_, _) {});
+      addTearDown(sub.close);
+      final jose = await c.read(medicacoesProvider.future);
+      expect(names(jose), ['Cálcio + Vitamina D', 'Paracetamol']);
 
       // Marcar como tomado no José não muda a Maria.
-      await c.read(medicacoesProvider.notifier).setTaken(101, taken: true);
+      final calcio = jose.medicacoes.first;
+      await c
+          .read(medicacoesProvider.notifier)
+          .markTaken(calcio, jose.dosesOf(calcio.id)!.single);
       _select(c, _maria);
-      final maria = await c.read(medicacoesProvider.future);
+      final maria = await _medicacoes(c);
       expect(names(maria), isNot(contains('Cálcio + Vitamina D')));
+      expect(maria.dosesOf(1)!.single.taken, isTrue); // já tomada (demo)
+      expect(maria.dosesOf(2)!.map((d) => d.taken), [false, false]);
 
-      // Trocar de pessoa não cancela os lembretes da outra.
-      await pumpEventQueue(times: 200);
+      // Os lembretes são da conta inteira, não só da pessoa ativa.
+      await c.read(medicacaoReminderSyncProvider).sync();
       expect(
         gateway.scheduled.keys,
-        containsAll([
-          for (final id in [1, 2, 3, 101]) medicacaoNotificationId(id),
+        unorderedEquals([
+          for (final id in [11, 21, 22, 31, 1011]) medicacaoNotificationId(id),
         ]),
       );
     });

@@ -3,6 +3,7 @@ import '../../alimentacao/domain/hidratacao.dart';
 import '../../alimentacao/domain/refeicao.dart';
 import '../../consultas/domain/consulta.dart';
 import '../../indicadores/domain/indicador.dart';
+import '../../medicacoes/domain/medicacao.dart';
 import '../domain/health_report.dart';
 
 /// Textos e tabelas do relatório de saúde, independentes de como o PDF é
@@ -162,8 +163,8 @@ abstract final class HealthReportContent {
           'Medicamentos cadastrados e situação de hoje '
               '(${formatDdMmYyyy(date)})',
         null =>
-          'Medicamentos cadastrados atualmente (o app ainda não guarda o '
-              'histórico de doses por data)',
+          'Medicamentos cadastrados atualmente (o relatório ainda não '
+              'inclui o histórico de doses por data)',
       };
 
   static List<String> medicacaoHeaders(MedicacoesReportSection section) => [
@@ -179,11 +180,22 @@ abstract final class HealthReportContent {
       [
         m.name,
         m.dosage,
-        m.frequency,
-        m.time,
-        if (section.statusDate != null) m.taken ? 'Tomado' : 'Pendente',
+        m.frequency.label,
+        m.schedules.isEmpty
+            ? '—'
+            : [for (final s in m.schedules) s.label].join(', '),
+        if (section.statusDate != null) _todayStatus(section.doses[m.id]),
       ],
   ];
+
+  /// Situação das doses de hoje: cada dose tem o próprio estado.
+  static String _todayStatus(List<DoseMedicacao>? doses) {
+    if (doses == null || doses.isEmpty) return '—';
+    final taken = doses.where((d) => d.taken).length;
+    if (taken == doses.length) return 'Tomado';
+    if (taken == 0) return 'Pendente';
+    return '$taken de ${doses.length} doses';
+  }
 
   // Alimentação e hidratação -----------------------------------------------
 

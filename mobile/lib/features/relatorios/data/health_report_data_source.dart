@@ -21,7 +21,7 @@ abstract interface class HealthReportDataSource {
 /// - indicadores: medições cuja data cai no período;
 /// - consultas: as marcadas para dias do período, separadas em agendadas
 ///   (de hoje em diante) e realizadas;
-/// - medicamentos: os cadastrados (o app não guarda histórico de doses), com
+/// - medicamentos: os ativos (o relatório ainda não lê o histórico de doses), com
 ///   a situação de hoje quando hoje está no período;
 /// - alimentação e hidratação: o app só guarda o dia atual, então entram
 ///   apenas se hoje estiver no período.
@@ -98,10 +98,7 @@ class AppHealthReportDataSource implements HealthReportDataSource {
           : null,
       consultas: consultasSection,
       medicacoes: wants(SecaoRelatorio.medicacoes)
-          ? MedicacoesReportSection(
-              medicacoes: await medicacoes.fetchAll(),
-              statusDate: todayInPeriod ? today : null,
-            )
+          ? await _medicacoes(todayInPeriod ? today : null)
           : null,
       alimentacao: wants(SecaoRelatorio.alimentacao)
           ? TodayOnlySection(
@@ -120,6 +117,25 @@ class AppHealthReportDataSource implements HealthReportDataSource {
 }
 
 extension on AppHealthReportDataSource {
+  /// Medicamentos ativos da pessoa (API) e, se hoje está no período, as
+  /// doses de hoje. Sem pessoa ativa, nenhum (e nada é pedido à API).
+  Future<MedicacoesReportSection> _medicacoes(DateTime? statusDate) async {
+    final id = pacienteId;
+    if (id == null) {
+      return MedicacoesReportSection(
+        medicacoes: const [],
+        statusDate: statusDate,
+      );
+    }
+    return MedicacoesReportSection(
+      medicacoes: await medicacoes.list(id),
+      statusDate: statusDate,
+      doses: statusDate == null
+          ? const {}
+          : (await medicacoes.today(id)).byMedication,
+    );
+  }
+
   Future<ReportPatient?> _patient(DateTime today) async {
     final repository = paciente;
     final id = pacienteId;

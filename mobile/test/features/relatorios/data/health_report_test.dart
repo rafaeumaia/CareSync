@@ -11,7 +11,7 @@ import 'package:caresync/features/alimentacao/domain/hidratacao.dart';
 import 'package:caresync/features/consultas/domain/consulta.dart';
 import 'package:caresync/features/indicadores/data/indicadores_repository.dart';
 import 'package:caresync/features/indicadores/domain/indicador.dart';
-import 'package:caresync/features/medicacoes/data/medicacao_repository.dart';
+import 'package:caresync/features/medicacoes/domain/medicacao.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 import 'package:caresync/features/relatorios/data/health_report_content.dart';
 import 'package:caresync/features/relatorios/data/health_report_data_source.dart';
@@ -23,6 +23,7 @@ import 'package:caresync/features/relatorios/domain/relatorio.dart';
 import 'package:caresync/features/relatorios/state/relatorios_providers.dart';
 
 import '../../../helpers/fake_consulta_repository.dart';
+import '../../../helpers/fake_medicacao_repository.dart';
 import '../../../helpers/fake_pdf.dart';
 import '../../../helpers/fake_session.dart';
 
@@ -66,13 +67,40 @@ AppHealthReportDataSource _dataSource({
     consultas: {'pessoa-1': consultas ?? demoConsultasMaria},
   ),
   pacienteId: 'pessoa-1',
-  medicacoes: InMemoryMedicacaoRepository(),
+  medicacoes: _medicacoesRepo(),
   alimentacao: InMemoryAlimentacaoRepository(),
   clock: () => _now,
   generatedBy: 'Gustavo Werneck',
 );
 
+/// Medicamentos de demonstração na pessoa do relatório, com a Losartana
+/// já tomada hoje.
+FakeMedicacaoRepository _medicacoesRepo() {
+  final repo = FakeMedicacaoRepository(
+    today: () => _today,
+    medicacoes: const {'pessoa-1': demoMedicacoesMaria},
+  );
+  repo.seedIntake('pessoa-1', 1, scheduleId: 11);
+  return repo;
+}
+
 final _all = SecaoRelatorio.values.toSet();
+
+DoseMedicacao _dose(int scheduleId, String time, {bool taken = false}) =>
+    DoseMedicacao(
+      scheduleId: scheduleId,
+      time: time,
+      intake: taken
+          ? TomadaMedicacao(
+              id: scheduleId * 10,
+              medicationId: 0,
+              scheduleId: scheduleId,
+              date: _today,
+              scheduledTime: time,
+              takenAt: _now,
+            )
+          : null,
+    );
 
 ReportPeriod _period(DateTime start, DateTime end) =>
     ReportPeriod(start: start, end: end);
@@ -224,6 +252,9 @@ void main() {
         'Sinvastatina',
       ]);
       expect(data.medicacoes!.statusDate, _today);
+      // Situação por dose, vinda de `today`.
+      expect(data.medicacoes!.doses[1]!.single.taken, isTrue);
+      expect(data.medicacoes!.doses[2]!.map((d) => d.taken), [false, false]);
       expect(data.alimentacao!.inPeriod, isTrue);
       expect(data.alimentacao!.value, hasLength(4));
       expect(data.hidratacao!.value!.intakeMl, 1200);
@@ -238,6 +269,7 @@ void main() {
       );
       expect(data.medicacoes!.medicacoes, hasLength(3));
       expect(data.medicacoes!.statusDate, isNull);
+      expect(data.medicacoes!.doses, isEmpty);
       expect(data.alimentacao!.inPeriod, isFalse);
       expect(data.alimentacao!.date, _today);
       expect(data.hidratacao!.inPeriod, isFalse);
@@ -338,19 +370,22 @@ void main() {
       );
 
       final withToday = MedicacoesReportSection(
-        medicacoes: InMemoryMedicacaoRepository.seed,
+        medicacoes: demoMedicacoesMaria,
         statusDate: _today,
+        doses: {
+          1: [_dose(11, '08:00', taken: true)],
+          2: [_dose(21, '08:00', taken: true), _dose(22, '20:00')],
+          3: [_dose(31, '21:00')],
+        },
       );
       expect(HealthReportContent.medicacaoHeaders(withToday).last, 'Hoje');
-      expect(HealthReportContent.medicacaoRows(withToday).first, [
-        'Losartana',
-        '50mg',
-        'Diariamente',
-        '08:00',
-        'Tomado',
+      expect(HealthReportContent.medicacaoRows(withToday), [
+        ['Losartana', '50mg', 'Diariamente', '08:00', 'Tomado'],
+        ['Metformina', '850mg', '2x ao dia', '08:00, 20:00', '1 de 2 doses'],
+        ['Sinvastatina', '20mg', 'Diariamente', '21:00', 'Pendente'],
       ]);
       final withoutToday = MedicacoesReportSection(
-        medicacoes: InMemoryMedicacaoRepository.seed,
+        medicacoes: demoMedicacoesMaria,
       );
       expect(
         HealthReportContent.medicacaoHeaders(withoutToday),
@@ -364,7 +399,7 @@ void main() {
       ]);
       expect(
         HealthReportContent.medicacoesScope(withoutToday),
-        contains('não guarda o histórico'),
+        contains('não inclui o histórico'),
       );
 
       expect(

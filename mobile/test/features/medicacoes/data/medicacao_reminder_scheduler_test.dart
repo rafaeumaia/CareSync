@@ -6,15 +6,22 @@ import 'package:caresync/features/medicacoes/domain/medicacao.dart';
 
 import '../../../helpers/fake_notification_gateway.dart';
 
-Medicacao _med(int id, {String frequency = 'Diariamente'}) => Medicacao(
-      id: id,
-      name: 'Med $id',
-      dosage: '10mg',
-      frequency: frequency,
-      time: '21:00',
-      taken: false,
-      createdAt: DateTime(2026, 10, 19),
-    );
+MedicacaoDaConta _item(
+  int id,
+  List<HorarioMedicacao> schedules, {
+  FrequenciaMedicacao frequency = FrequenciaMedicacao.diariamente,
+  String pacienteId = 'maria',
+}) => MedicacaoDaConta(
+  pacienteId: pacienteId,
+  pacienteName: pacienteId,
+  medicacao: Medicacao(
+    id: id,
+    name: 'Med $id',
+    dosage: '10mg',
+    frequency: frequency,
+    schedules: schedules,
+  ),
+);
 
 void main() {
   late FakeNotificationGateway gateway;
@@ -24,72 +31,147 @@ void main() {
     gateway = FakeNotificationGateway();
     scheduler = MedicacaoReminderScheduler(
       gateway,
-      clock: () => DateTime(2026, 10, 20, 10),
+      clock: () => DateTime(2026, 10, 20, 10), // terça-feira
     );
   });
 
-  test('schedule agenda o lembrete diário da medicação', () async {
-    await scheduler.schedule(_med(3));
+  test('sync agenda um lembrete por horário, com a repetição certa', () async {
+    await scheduler.sync([
+      _item(1, const [HorarioMedicacao(id: 11, time: '21:00')]),
+      _item(2, const [
+        HorarioMedicacao(id: 21, time: '08:00'),
+        HorarioMedicacao(id: 22, time: '20:00'),
+      ], frequency: FrequenciaMedicacao.duasVezesAoDia),
+      _item(3, const [
+        HorarioMedicacao(id: 31, weekday: 4, time: '08:00'),
+      ], frequency: FrequenciaMedicacao.semanalmente),
+      _item(4, const [], frequency: FrequenciaMedicacao.quandoNecessario),
+    ]);
 
-    final n = gateway.scheduled[3]!;
-    expect(n.title, 'Hora de tomar Med 3');
-    expect(n.repeat, NotificationRepeat.daily);
-    expect(n.firstOccurrence, DateTime(2026, 10, 20, 21));
-    expect(n.payload, 'medicacao:3');
-    expect(n.channel.id, 'medicacoes_lembretes');
+    expect(gateway.scheduled.keys, unorderedEquals([11, 21, 22, 31]));
+    expect(gateway.scheduled[22]!.repeat, NotificationRepeat.daily);
+    final weekly = gateway.scheduled[31]!;
+    expect(weekly.repeat, NotificationRepeat.weekly);
+    expect(weekly.firstOccurrence, DateTime(2026, 10, 22, 8)); // quinta
+    expect(weekly.channel.id, MedicacaoReminderScheduler.channel.id);
+    expect(weekly.payload, 'medicacao:3:31');
   });
 
-  test('schedule semanal usa repetição semanal', () async {
-    await scheduler.schedule(_med(4, frequency: 'Semanalmente'));
-    expect(gateway.scheduled[4]!.repeat, NotificationRepeat.weekly);
+  test('65 editar horários substitui os lembretes antigos', () async {
+    await scheduler.sync([
+      _item(2, const [
+        HorarioMedicacao(id: 21, time: '08:00'),
+        HorarioMedicacao(id: 22, time: '20:00'),
+      ]),
+    ]);
+    // 20:00 removido; 22:00 adicionado (novo id na API).
+    await scheduler.sync([
+      _item(2, const [
+        HorarioMedicacao(id: 21, time: '08:00'),
+        HorarioMedicacao(id: 23, time: '22:00'),
+      ]),
+    ]);
+    expect(gateway.scheduled.keys, unorderedEquals([21, 23]));
+    expect(gateway.scheduled[23]!.firstOccurrence, DateTime(2026, 10, 20, 22));
+    expect(gateway.cancelled, contains(22));
   });
 
-  test('schedule de novo reagenda sem duplicar', () async {
-    await scheduler.schedule(_med(3));
-    await scheduler.schedule(_med(3));
-    expect(gateway.scheduled, hasLength(1));
-    expect(gateway.cancelled, [3, 3]);
+  test('66 desativar cancela os lembretes do medicamento', () async {
+    final med = _item(2, const [
+      HorarioMedicacao(id: 21, time: '08:00'),
+      HorarioMedicacao(id: 22, time: '20:00'),
+    ]);
+    final other = _item(3, const [HorarioMedicacao(id: 31, time: '09:00')]);
+    await scheduler.sync([med, other]);
+
+    await scheduler.cancelFor(med.medicacao);
+    expect(gateway.scheduled.keys, [31]);
+
+    // A sincronização seguinte (sem o desativado) mantém só o outro.
+    await scheduler.sync([other]);
+    expect(gateway.scheduled.keys, [31]);
   });
 
-  test('"Quando necessário" não agenda e remove lembrete anterior', () async {
-    await scheduler.schedule(_med(5));
-    await scheduler.schedule(_med(5, frequency: 'Quando necessário'));
-    expect(gateway.scheduled, isEmpty);
+  test('66b cancelFor também acha lembretes pelo payload', () async {
+    gateway.extraPending.add(
+      const PendingNotification(id: 77, payload: 'medicacao:2:77'),
+    );
+    await scheduler.cancelFor(
+      const Medicacao(
+        id: 2,
+        name: 'X',
+        dosage: '1',
+        frequency: FrequenciaMedicacao.diariamente,
+      ),
+    );
+    expect(gateway.cancelled, contains(77));
   });
 
-  test('cancel remove o lembrete da medicação', () async {
-    await scheduler.schedule(_med(3));
-    await scheduler.cancel(3);
-    expect(gateway.scheduled, isEmpty);
-    expect(gateway.cancelled.last, 3);
+  test('67 trocar de conta deixa só os lembretes da conta atual', () async {
+    // Conta A: Maria e José.
+    await scheduler.sync([
+      _item(1, const [HorarioMedicacao(id: 11, time: '08:00')]),
+      _item(101, const [
+        HorarioMedicacao(id: 1011, time: '12:00'),
+      ], pacienteId: 'jose'),
+    ]);
+    expect(gateway.scheduled.keys, unorderedEquals([11, 1011]));
+
+    // Conta B: só a Helena.
+    await scheduler.sync([
+      _item(500, const [
+        HorarioMedicacao(id: 5001, time: '07:00'),
+      ], pacienteId: 'helena'),
+    ]);
+    expect(gateway.scheduled.keys, [5001]);
+    expect(gateway.scheduled[5001]!.body, contains('helena'));
   });
 
-  test('sync cancela lembretes órfãos de medicação e agenda os atuais',
-      () async {
+  test('69 sincronizar duas vezes não duplica; ids estáveis', () async {
+    final items = [
+      _item(2, const [
+        HorarioMedicacao(id: 21, time: '08:00'),
+        HorarioMedicacao(id: 22, time: '20:00'),
+      ]),
+    ];
+    await scheduler.sync(items);
+    final first = Map.of(gateway.scheduled);
+    await scheduler.sync(items);
+    expect(gateway.scheduled.keys, unorderedEquals(first.keys));
+    expect(await gateway.pending(), hasLength(2));
+  });
+
+  test('sync cancela órfãos de medicação (inclusive do formato antigo) e '
+      'não toca em outras notificações', () async {
     gateway.extraPending.addAll(const [
-      // Medicação de uma execução anterior, que não existe mais.
-      PendingNotification(id: 99, payload: 'medicacao:99'),
-      // Notificação de outra feature: não é tocada.
+      // Formato antigo (um lembrete por medicação).
+      PendingNotification(id: 3, payload: 'medicacao:3'),
+      PendingNotification(id: 99, payload: 'medicacao:9:99'),
+      // Notificação de outra feature.
       PendingNotification(id: 500, payload: 'consulta:1'),
     ]);
 
-    await scheduler.sync([_med(1), _med(2, frequency: 'Quando necessário')]);
+    await scheduler.sync([
+      _item(1, const [HorarioMedicacao(id: 11, time: '21:00')]),
+    ]);
 
-    expect(gateway.cancelled, contains(99));
+    expect(gateway.cancelled, containsAll([3, 99]));
     expect(gateway.cancelled, isNot(contains(500)));
-    expect(gateway.scheduled.keys, [1]);
     expect(
       (await gateway.pending()).map((p) => p.id),
-      unorderedEquals([1, 500]),
+      unorderedEquals([11, 500]),
     );
   });
 
   test('Falhas do aparelho não propagam', () async {
     final failing = MedicacaoReminderScheduler(_FailingGateway());
-    await failing.schedule(_med(1));
-    await failing.cancel(1);
-    await failing.sync([_med(1)]);
+    final item = _item(1, const [HorarioMedicacao(id: 11, time: '21:00')]);
+    await failing.sync([item]);
+    await failing.cancelFor(item.medicacao);
     await failing.requestPermissions();
+    // A fila continua funcionando depois de uma falha.
+    await scheduler.sync([item]);
+    expect(gateway.scheduled.keys, [11]);
   });
 
   test('requestPermissions delega ao gateway', () async {

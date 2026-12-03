@@ -22,6 +22,9 @@ class FakeAuthRepository implements AuthRepository {
   Future<void> Function()? onSignUp;
   Future<CurrentUser?> Function()? onRestore;
 
+  /// Simula o logout no servidor (ex.: lançar uma falha).
+  Future<void> Function()? onLogout;
+
   @override
   Future<CurrentUser> login({
     required String email,
@@ -45,5 +48,8 @@ class FakeAuthRepository implements AuthRepository {
       onRestore != null ? await onRestore!() : restored;
 
   @override
-  Future<void> logout() async => logouts++;
+  Future<void> logout() async {
+    logouts++;
+    await onLogout?.call();
+  }
 }

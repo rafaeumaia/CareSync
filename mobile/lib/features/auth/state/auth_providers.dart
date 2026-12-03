@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/api/api_providers.dart';
 import '../../../core/session/current_user.dart';
+import '../../../core/session/logout_cleanup.dart';
 import '../../../core/storage/active_care_recipient_store.dart';
 import '../data/auth_api.dart';
 import '../data/auth_repository.dart';
@@ -67,14 +68,17 @@ class AuthController extends Notifier<AuthState> {
     state = Authenticated(user);
   }
 
-  /// Sai: encerra no servidor quando possível e sempre limpa a sessão local,
-  /// inclusive a pessoa cuidada escolhida no aparelho. Os dados em memória
-  /// da conta são descartados com ela ([sessionAccountIdProvider]).
+  /// Sai: primeiro apaga do aparelho o que é local da conta (ex.: todos os
+  /// lembretes de medicação, [logoutCleanupsProvider]) — mesmo sem rede —,
+  /// depois encerra no servidor quando possível e sempre limpa a sessão
+  /// local, inclusive a pessoa cuidada escolhida no aparelho. Os dados em
+  /// memória da conta são descartados com ela ([sessionAccountIdProvider]).
   Future<void> logout() async {
     final accountId = switch (state) {
       Authenticated(:final user) => user.id,
       _ => null,
     };
+    await runLogoutCleanups(ref.read(logoutCleanupsProvider));
     try {
       await _repository.logout();
     } finally {

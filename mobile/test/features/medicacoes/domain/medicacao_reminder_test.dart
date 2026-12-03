@@ -3,102 +3,159 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:caresync/features/medicacoes/domain/medicacao.dart';
 import 'package:caresync/features/medicacoes/domain/medicacao_reminder.dart';
 
-Medicacao _med({
+MedicacaoDaConta _item({
   int id = 7,
-  String frequency = 'Diariamente',
-  String time = '14:00',
-  DateTime? createdAt,
-}) =>
-    Medicacao(
-      id: id,
-      name: 'Metformina',
-      dosage: '850mg',
-      frequency: frequency,
-      time: time,
-      taken: false,
-      createdAt: createdAt ?? DateTime(2026, 10, 19), // segunda-feira
-    );
+  FrequenciaMedicacao frequency = FrequenciaMedicacao.diariamente,
+  List<HorarioMedicacao> schedules = const [
+    HorarioMedicacao(id: 70, time: '14:00'),
+  ],
+  bool isActive = true,
+  String pessoa = 'Maria da Silva Santos',
+}) => MedicacaoDaConta(
+  pacienteId: 'maria',
+  pacienteName: pessoa,
+  medicacao: Medicacao(
+    id: id,
+    name: 'Metformina',
+    dosage: '850mg',
+    frequency: frequency,
+    isActive: isActive,
+    schedules: schedules,
+  ),
+);
 
 void main() {
   // Terça-feira, 20/10/2026, 10:00.
   final now = DateTime(2026, 10, 20, 10);
 
-  test('Diário: hoje se o horário ainda não passou, senão amanhã', () {
-    final today = planMedicacaoReminder(_med(), now: now)!;
+  test('60 diário: hoje se o horário ainda não passou, senão amanhã', () {
+    final [today, tomorrow, exact] = planMedicacaoReminders(
+      _item(
+        schedules: const [
+          HorarioMedicacao(id: 1, time: '14:00'),
+          HorarioMedicacao(id: 2, time: '08:00'),
+          HorarioMedicacao(id: 3, time: '10:00'),
+        ],
+      ),
+      now: now,
+    );
     expect(today.recurrence, ReminderRecurrence.daily);
     expect(today.firstOccurrence, DateTime(2026, 10, 20, 14));
-
-    final tomorrow = planMedicacaoReminder(_med(time: '08:00'), now: now)!;
     expect(tomorrow.firstOccurrence, DateTime(2026, 10, 21, 8));
-
     // Exatamente agora também vai para amanhã.
-    final exact = planMedicacaoReminder(_med(time: '10:00'), now: now)!;
     expect(exact.firstOccurrence, DateTime(2026, 10, 21, 10));
   });
 
-  test('"2x ao dia" e "3x ao dia": diário no único horário cadastrado', () {
-    for (final f in ['2x ao dia', '3x ao dia']) {
-      final r = planMedicacaoReminder(_med(frequency: f), now: now)!;
-      expect(r.recurrence, ReminderRecurrence.daily, reason: f);
-      expect(r.firstOccurrence, DateTime(2026, 10, 20, 14), reason: f);
-    }
-  });
-
-  test('Semanalmente: no dia da semana do cadastro', () {
-    // Cadastrada numa segunda: próxima segunda, 26/10.
-    final r = planMedicacaoReminder(
-      _med(frequency: 'Semanalmente'),
-      now: now,
-    )!;
-    expect(r.recurrence, ReminderRecurrence.weekly);
-    expect(r.firstOccurrence, DateTime(2026, 10, 26, 14));
-    expect(r.firstOccurrence.weekday, DateTime.monday);
-
-    // Cadastrada numa terça (hoje), horário ainda por vir: hoje.
-    final todayWeekly = planMedicacaoReminder(
-      _med(frequency: 'Semanalmente', createdAt: DateTime(2026, 10, 20)),
-      now: now,
-    )!;
-    expect(todayWeekly.firstOccurrence, DateTime(2026, 10, 20, 14));
-
-    // Cadastrada numa terça, horário já passou: terça que vem.
-    final nextWeek = planMedicacaoReminder(
-      _med(
-        frequency: 'Semanalmente',
-        time: '08:00',
-        createdAt: DateTime(2026, 10, 20),
+  test('61-62 2x e 3x ao dia: um lembrete diário por horário', () {
+    final twice = planMedicacaoReminders(
+      _item(
+        frequency: FrequenciaMedicacao.duasVezesAoDia,
+        schedules: const [
+          HorarioMedicacao(id: 21, time: '08:00'),
+          HorarioMedicacao(id: 22, time: '20:00'),
+        ],
       ),
       now: now,
-    )!;
-    expect(nextWeek.firstOccurrence, DateTime(2026, 10, 27, 8));
+    );
+    expect(twice.map((r) => r.notificationId), [21, 22]);
+    expect(twice.map((r) => r.recurrence).toSet(), {ReminderRecurrence.daily});
+    expect(twice.map((r) => r.firstOccurrence), [
+      DateTime(2026, 10, 21, 8),
+      DateTime(2026, 10, 20, 20),
+    ]);
+
+    final thrice = planMedicacaoReminders(
+      _item(
+        frequency: FrequenciaMedicacao.tresVezesAoDia,
+        schedules: const [
+          HorarioMedicacao(id: 31, time: '08:00'),
+          HorarioMedicacao(id: 32, time: '14:00'),
+          HorarioMedicacao(id: 33, time: '20:00'),
+        ],
+      ),
+      now: now,
+    );
+    expect(thrice.map((r) => r.notificationId), [31, 32, 33]);
   });
 
-  test(
-      '"Quando necessário", frequência desconhecida e horário inválido: '
-      'sem lembrete', () {
-    expect(
-      planMedicacaoReminder(_med(frequency: 'Quando necessário'), now: now),
-      isNull,
+  test('63 semanal: no dia da semana do horário (API), não do cadastro', () {
+    final reminders = planMedicacaoReminders(
+      _item(
+        frequency: FrequenciaMedicacao.semanalmente,
+        schedules: const [
+          // Segunda: próxima segunda, 26/10.
+          HorarioMedicacao(id: 41, weekday: 1, time: '14:00'),
+          // Terça (hoje), horário por vir: hoje.
+          HorarioMedicacao(id: 42, weekday: 2, time: '14:00'),
+          // Terça, horário já passou: terça que vem.
+          HorarioMedicacao(id: 43, weekday: 2, time: '08:00'),
+          // Domingo.
+          HorarioMedicacao(id: 44, weekday: 7, time: '09:00'),
+        ],
+      ),
+      now: now,
     );
-    expect(planMedicacaoReminder(_med(frequency: 'Mensal'), now: now), isNull);
+    expect(reminders.map((r) => r.recurrence).toSet(), {
+      ReminderRecurrence.weekly,
+    });
+    expect(reminders.map((r) => r.firstOccurrence), [
+      DateTime(2026, 10, 26, 14),
+      DateTime(2026, 10, 20, 14),
+      DateTime(2026, 10, 27, 8),
+      DateTime(2026, 10, 25, 9),
+    ]);
+    expect(reminders.last.firstOccurrence.weekday, DateTime.sunday);
+  });
+
+  test('64 quando necessário, desativado, sem horário e horário inválido', () {
+    expect(
+      planMedicacaoReminders(
+        _item(frequency: FrequenciaMedicacao.quandoNecessario),
+        now: now,
+      ),
+      isEmpty,
+    );
+    expect(
+      planMedicacaoReminders(
+        _item(frequency: FrequenciaMedicacao.quandoNecessario, schedules: []),
+        now: now,
+      ),
+      isEmpty,
+    );
+    expect(planMedicacaoReminders(_item(isActive: false), now: now), isEmpty);
+    expect(planMedicacaoReminders(_item(schedules: []), now: now), isEmpty);
     for (final t in ['', '25:00', '12:60', 'abc']) {
-      expect(planMedicacaoReminder(_med(time: t), now: now), isNull, reason: t);
+      expect(
+        planMedicacaoReminders(
+          _item(schedules: [HorarioMedicacao(id: 1, time: t)]),
+          now: now,
+        ),
+        isEmpty,
+        reason: t,
+      );
     }
   });
 
-  test('Identifica a medicação no texto, no id e no payload', () {
-    final r = planMedicacaoReminder(_med(id: 7), now: now)!;
+  test('68 identifica medicamento, horário e pessoa; ids estáveis', () {
+    final [r] = planMedicacaoReminders(_item(id: 7), now: now);
     expect(r.title, 'Hora de tomar Metformina');
-    expect(r.body, contains('Metformina 850mg'));
-    expect(r.body, contains('14:00'));
-    expect(r.notificationId, 7);
-    expect(r.payload, 'medicacao:7');
-  });
+    expect(
+      r.body,
+      'Metformina 850mg · 14:00 · Diariamente · Maria da Silva Santos',
+    );
+    expect(r.notificationId, 70); // id do horário na API
+    expect(r.payload, 'medicacao:7:70');
 
-  test('Ids grandes (Date.now) viram ids de notificação de 31 bits', () {
-    final id = DateTime(2026, 10, 20).microsecondsSinceEpoch;
-    final notificationId = medicacaoNotificationId(id);
-    expect(notificationId, inInclusiveRange(0, 0x7FFFFFFF));
-    expect(medicacaoNotificationId(id), notificationId);
+    // Recalcular em outro momento dá o mesmo id.
+    final [again] = planMedicacaoReminders(
+      _item(id: 7),
+      now: now.add(const Duration(days: 3)),
+    );
+    expect(again.notificationId, r.notificationId);
+
+    // Ids grandes viram ids de 31 bits, de forma estável.
+    const big = 0x1234567890;
+    expect(medicacaoNotificationId(big), inInclusiveRange(0, 0x7FFFFFFF));
+    expect(medicacaoNotificationId(big), medicacaoNotificationId(big));
   });
 }

@@ -3,7 +3,7 @@ import 'medicacao.dart';
 /// Recorrência de um lembrete de medicação.
 enum ReminderRecurrence { daily, weekly }
 
-/// Lembrete local de uma medicação, já calculado.
+/// Lembrete local de um horário de medicação, já calculado.
 class MedicacaoReminder {
   const MedicacaoReminder({
     required this.notificationId,
@@ -23,47 +23,58 @@ class MedicacaoReminder {
   final DateTime firstOccurrence;
   final ReminderRecurrence recurrence;
 
-  /// Identifica a medicação de origem (ex.: `medicacao:3`).
+  /// Identifica medicamento e horário de origem
+  /// (`medicacao:{medicamento}:{horário}`).
   final String payload;
 }
 
 /// Prefixo do `payload` das notificações de medicação.
 const medicacaoReminderPayloadPrefix = 'medicacao:';
 
-/// Id da notificação de uma medicação: o id dela limitado a 31 bits (o
-/// Android exige um `int` de 32 bits com sinal).
-int medicacaoNotificationId(int medicacaoId) => medicacaoId & 0x7FFFFFFF;
+/// Prefixo do `payload` dos lembretes do medicamento [medicacaoId].
+String medicacaoReminderPayloadPrefixFor(int medicacaoId) =>
+    '$medicacaoReminderPayloadPrefix$medicacaoId:';
 
-/// Calcula o lembrete de [medicacao] a partir de [now], ou `null` quando
-/// não há lembrete a agendar.
-///
-/// O protótipo só tem um horário por medicação e trata a frequência como
-/// texto. Regras (decididas com o usuário, sem novos campos no formulário):
-/// - "Diariamente", "2x ao dia", "3x ao dia": todo dia no horário
-///   cadastrado (o único informado);
-/// - "Semanalmente": toda semana, no dia da semana do cadastro;
-/// - "Quando necessário" (ou frequência desconhecida): sem lembrete;
-/// - horário inválido: sem lembrete.
-MedicacaoReminder? planMedicacaoReminder(
-  Medicacao medicacao, {
+/// Id da notificação de um horário: o id do horário na API (único no
+/// servidor para todas as contas, pessoas e medicamentos), limitado a 31
+/// bits (o Android exige um `int` de 32 bits com sinal). Estável entre
+/// sincronizações e execuções do app.
+int medicacaoNotificationId(int scheduleId) => scheduleId & 0x7FFFFFFF;
+
+/// Lembretes de [item] a partir de [now], um por horário:
+/// - horário sem dia da semana: todo dia (diariamente, 2x e 3x ao dia);
+/// - horário com dia da semana (semanalmente): toda semana, naquele dia
+///   (1 = segunda ... 7 = domingo, como na API);
+/// - "Quando necessário", medicamento desativado ou horário inválido: sem
+///   lembrete.
+List<MedicacaoReminder> planMedicacaoReminders(
+  MedicacaoDaConta item, {
   required DateTime now,
 }) {
-  final time = _parseTime(medicacao.time);
-  if (time == null) return null;
+  final medicacao = item.medicacao;
+  if (!medicacao.isActive || medicacao.frequency.isAsNeeded) return const [];
+  return [
+    for (final schedule in medicacao.schedules)
+      ?_planSchedule(item, schedule, now),
+  ];
+}
 
-  final ReminderRecurrence recurrence;
-  switch (medicacao.frequency) {
-    case 'Diariamente' || '2x ao dia' || '3x ao dia':
-      recurrence = ReminderRecurrence.daily;
-    case 'Semanalmente':
-      recurrence = ReminderRecurrence.weekly;
-    default:
-      return null;
-  }
+MedicacaoReminder? _planSchedule(
+  MedicacaoDaConta item,
+  HorarioMedicacao schedule,
+  DateTime now,
+) {
+  final scheduleId = schedule.id;
+  final time = _parseTime(schedule.time);
+  if (scheduleId == null || time == null) return null;
+  final weekday = schedule.weekday;
+  final recurrence = weekday == null
+      ? ReminderRecurrence.daily
+      : ReminderRecurrence.weekly;
 
   var next = DateTime(now.year, now.month, now.day, time.hour, time.minute);
-  if (recurrence == ReminderRecurrence.weekly) {
-    final daysAhead = (medicacao.createdAt.weekday - next.weekday) % 7;
+  if (weekday != null) {
+    final daysAhead = (weekday - next.weekday) % 7;
     next = DateTime(
       next.year,
       next.month,
@@ -73,7 +84,7 @@ MedicacaoReminder? planMedicacaoReminder(
     );
   }
   if (!next.isAfter(now)) {
-    final step = recurrence == ReminderRecurrence.weekly ? 7 : 1;
+    final step = weekday == null ? 1 : 7;
     next = DateTime(
       next.year,
       next.month,
@@ -83,15 +94,20 @@ MedicacaoReminder? planMedicacaoReminder(
     );
   }
 
+  final medicacao = item.medicacao;
+  final pessoa = item.pacienteName.trim();
   return MedicacaoReminder(
-    notificationId: medicacaoNotificationId(medicacao.id),
+    notificationId: medicacaoNotificationId(scheduleId),
     title: 'Hora de tomar ${medicacao.name}',
-    body:
-        '${medicacao.name} ${medicacao.dosage} · ${medicacao.time} · '
-        '${medicacao.frequency}',
+    body: [
+      '${medicacao.name} ${medicacao.dosage}',
+      schedule.label,
+      medicacao.frequency.label,
+      if (pessoa.isNotEmpty) pessoa,
+    ].join(' · '),
     firstOccurrence: next,
     recurrence: recurrence,
-    payload: '$medicacaoReminderPayloadPrefix${medicacao.id}',
+    payload: '${medicacaoReminderPayloadPrefixFor(medicacao.id)}$scheduleId',
   );
 }
 

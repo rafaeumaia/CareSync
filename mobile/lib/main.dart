@@ -7,6 +7,7 @@ import 'core/router/app_router.dart';
 import 'core/storage/active_care_recipient_store.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_mode_provider.dart';
+import 'features/medicacoes/state/medicacoes_providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -44,6 +45,8 @@ class CareSyncApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(appRouterProvider);
     final themeMode = ref.watch(themeModeProvider);
+    // Lembretes de medicação conferidos com a API ao entrar em uma conta.
+    ref.watch(medicacaoReminderAutoSyncProvider);
 
     return MaterialApp.router(
       title: 'CareSync',
