@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_exception.dart';
-import '../../../core/pdf/pdf_preview_screen.dart';
 import '../../../core/router/route_paths.dart';
 import '../../../core/session/current_user.dart';
 import '../../../core/theme/app_colors.dart';
@@ -19,6 +18,7 @@ import '../../../core/widgets/header_screen_layout.dart';
 import '../../pacientes/state/pacientes_providers.dart';
 import '../../relatorios/domain/health_report.dart';
 import '../../relatorios/presentation/report_flow.dart';
+import '../../relatorios/state/relatorios_providers.dart';
 import '../domain/indicador.dart';
 import '../state/indicadores_providers.dart';
 import 'widgets/adicionar_indicador_dialog.dart';
@@ -68,28 +68,48 @@ class _IndicadoresScreenState extends ConsumerState<IndicadoresScreen> {
   /// "Gerar Relatório Completo (PDF)" em andamento.
   var _generatingReport = false;
 
+  /// "Gerar Relatório Completo (PDF)": o mesmo caminho da tela Relatórios
+  /// (`POST reports/` com todas as seções e o período dos gráficos); o PDF
+  /// gerado pelo servidor é baixado e aberto, e fica no histórico.
   Future<void> _generateReport() async {
     if (_generatingReport) return;
+    final pacienteId = ref.read(pacienteAtivoIdProvider);
+    if (pacienteId == null) {
+      showAppErrorToast(context, SemPacienteRelatorioException.message);
+      return;
+    }
     setState(() => _generatingReport = true);
-    final report = await generateReport(
-      context: context,
-      ref: ref,
-      request: HealthReportRequest(
-        period: ReportPeriod.lastDays(
-          _period.days,
-          ref.read(currentDateProvider),
-        ),
-        secoes: SecaoRelatorio.values.toSet(),
-      ),
-    );
-    if (!mounted) return;
-    setState(() => _generatingReport = false);
-    if (report != null) {
-      await showPdfPreview(
-        context,
-        pdf: report.pdf,
-        title: report.relatorio.title,
-      );
+    try {
+      final relatorio = await ref
+          .read(relatoriosProvider.notifier)
+          .gerar(
+            pacienteId,
+            HealthReportRequest(
+              period: ReportPeriod.lastDays(
+                _period.days,
+                ref.read(currentDateProvider),
+              ),
+              secoes: SecaoRelatorio.values.toSet(),
+            ),
+          );
+      if (mounted) {
+        await runReportAction(
+          context: context,
+          ref: ref,
+          pacienteId: pacienteId,
+          relatorio: relatorio,
+          acao: AcaoRelatorio.visualizar,
+        );
+      }
+    } catch (error) {
+      if (mounted && ref.read(pacienteAtivoIdProvider) == pacienteId) {
+        showAppErrorToast(
+          context,
+          'Não foi possível gerar o relatório. ${userMessageFor(error)}',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _generatingReport = false);
     }
   }
 

@@ -77,7 +77,8 @@ class AuthInterceptor extends Interceptor {
     final sent = options.extra[AuthExtra._sentAccess];
     final current = await _storage.readAccessToken();
     final result = current != null && current != sent
-        ? _RefreshResult.refreshed // outra requisição já renovou
+        ? _RefreshResult
+              .refreshed // outra requisição já renovou
         : await _refreshOnce();
 
     switch (result) {
@@ -113,7 +114,10 @@ class AuthInterceptor extends Interceptor {
       // Rotação: o refresh novo substitui o usado (que vai para a blacklist).
       final rotated = body['refresh'];
       await _storage.saveTokens(
-        AuthTokens(access: access, refresh: rotated is String ? rotated : refresh),
+        AuthTokens(
+          access: access,
+          refresh: rotated is String ? rotated : refresh,
+        ),
       );
       return _RefreshResult.refreshed;
     } on DioException catch (error) {

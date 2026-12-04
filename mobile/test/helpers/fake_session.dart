@@ -12,6 +12,8 @@ import 'package:caresync/features/medicacoes/state/medicacoes_providers.dart';
 import 'package:caresync/features/auth/domain/auth_state.dart';
 import 'package:caresync/features/auth/state/auth_providers.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
+import 'package:caresync/features/relatorios/data/reports_repository.dart';
+import 'package:caresync/features/relatorios/state/relatorios_providers.dart';
 
 import 'fake_alimentacao_repository.dart';
 import 'fake_consulta_repository.dart';
@@ -19,6 +21,7 @@ import 'fake_dashboard_repository.dart';
 import 'fake_indicadores_repository.dart';
 import 'fake_medicacao_repository.dart';
 import 'fake_paciente_repository.dart';
+import 'fake_reports_repository.dart';
 
 /// Conta usada nos testes das telas (os dados de demonstração do app).
 const testUser = CurrentUser(
@@ -61,6 +64,7 @@ List<dynamic> signedInWith({
   IndicadoresRepository? indicadores,
   AlimentacaoRepository? alimentacao,
   DashboardRepository? dashboard,
+  ReportsRepository? reports,
   ActiveCareRecipientStore? store,
 }) => [
   authControllerProvider.overrideWith(
@@ -73,6 +77,7 @@ List<dynamic> signedInWith({
     indicadores: indicadores,
     alimentacao: alimentacao,
     dashboard: dashboard,
+    reports: reports,
     store: store,
   ),
 ];
@@ -86,7 +91,9 @@ List<dynamic> signedInWith({
 /// de demonstração ([FakeIndicadoresRepository.demo]), ou [indicadores]; a
 /// alimentação é a de demonstração ([FakeAlimentacaoRepository.demo]), ou
 /// [alimentacao]; o resumo do Início é o de demonstração
-/// ([FakeDashboardRepository.demo]), ou [dashboard]; a pessoa ativa fica numa preferência em memória
+/// ([FakeDashboardRepository.demo]), ou [dashboard]; os relatórios são os
+/// de demonstração ([FakeReportsRepository.demo]), ou [reports]; a pessoa
+/// ativa fica numa preferência em memória
 /// ([store]).
 List<dynamic> demoPacientes({
   FakePacienteRepository? repository,
@@ -95,8 +102,16 @@ List<dynamic> demoPacientes({
   IndicadoresRepository? indicadores,
   AlimentacaoRepository? alimentacao,
   DashboardRepository? dashboard,
+  ReportsRepository? reports,
   ActiveCareRecipientStore? store,
 }) => [
+  if (reports != null)
+    reportsRepositoryProvider.overrideWithValue(reports)
+  else
+    reportsRepositoryProvider.overrideWith((ref) {
+      ref.watch(sessionAccountIdProvider);
+      return FakeReportsRepository.demo();
+    }),
   if (dashboard != null)
     dashboardRepositoryProvider.overrideWithValue(dashboard)
   else

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:caresync/core/api/api_exception.dart';
 import 'package:caresync/core/pdf/pdf_file_exporter.dart';
 import 'package:caresync/core/pdf/pdf_preview_screen.dart';
 import 'package:caresync/core/router/app_router.dart';
@@ -25,12 +26,11 @@ import 'package:caresync/features/indicadores/presentation/widgets/indicator_cha
 import 'package:caresync/features/indicadores/state/indicadores_providers.dart';
 import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
-import 'package:caresync/features/relatorios/domain/health_report.dart';
-import 'package:caresync/features/relatorios/state/relatorios_providers.dart';
 import 'package:caresync/main.dart';
 
 import '../../../helpers/fake_indicadores_repository.dart';
 import '../../../helpers/fake_pdf.dart';
+import '../../../helpers/fake_reports_repository.dart';
 
 import '../../../helpers/fake_session.dart';
 
@@ -44,6 +44,7 @@ Future<ProviderContainer> _pumpIndicadores(
   ThemeData? theme,
   List<IndicatorRecord>? records,
   FakePdfExporter? exporter,
+  FakeReportsRepository? reports,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -58,6 +59,7 @@ Future<ProviderContainer> _pumpIndicadores(
               PacientesMock.joseId: demoIndicadoresJose(_today),
             },
           ),
+          reports: reports,
         ),
         currentDateProvider.overrideWithValue(_today),
         clockProvider.overrideWithValue(() => _now),
@@ -591,29 +593,33 @@ void main() {
     });
   });
 
-  testWidgets('"Gerar Relatório Completo (PDF)" gera, pré-visualiza e salva', (
+  testWidgets('"Gerar Relatório Completo (PDF)": POST real, baixa e abre', (
     tester,
   ) async {
     final exporter = FakePdfExporter();
-    final container = await _pumpIndicadores(tester, exporter: exporter);
+    final reports = FakeReportsRepository();
+    await _pumpIndicadores(tester, exporter: exporter, reports: reports);
     await _selectPeriod(tester, '30 dias');
 
-    await tapAndGenerate(
-      tester,
-      find.widgetWithText(AppButton, 'Gerar Relatório Completo (PDF)'),
+    final button = find.widgetWithText(
+      AppButton,
+      'Gerar Relatório Completo (PDF)',
     );
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
 
-    // Mesmo caminho da tela Relatórios: o relatório entra na lista.
-    final relatorio = container.read(relatoriosProvider).value!.single;
-    expect(relatorio.title, 'Relatório Completo de Saúde');
-    expect(relatorio.secoes, SecaoRelatorio.values.toSet());
-    expect(relatorio.period, ReportPeriod.lastDays(30, _today));
-    expect(relatorio.generatedAt, _now);
-
-    // Pré-visualização em tela cheia.
+    // Mesmo caminho da tela Relatórios: gerado no servidor, com o período
+    // dos gráficos e todas as seções, e depois baixado.
+    expect(reports.calls.where((c) => !c.startsWith('list')), [
+      'create ${PacientesMock.mariaId} 2026-09-23 2026-10-22 '
+          'indicadores,consultas,medicamentos,alimentacao,hidratacao',
+      'download ${PacientesMock.mariaId} 100',
+    ]);
     expect(find.byType(PdfPreviewScreen), findsOneWidget);
     expect(
-      find.text('Pré-visualização: relatorio-completo-de-saude-2026-10-22.pdf'),
+      find.text('Pré-visualização: caresync_relatorio_100.pdf'),
       findsOneWidget,
     );
 
@@ -621,6 +627,7 @@ void main() {
     await tester.pumpAndSettle();
     final pdf = exporter.saved.single;
     expect(isPdf(pdf.bytes), isTrue);
+    expect(pdf.bytes, reports.of(PacientesMock.mariaId).first.bytes);
     expect(
       find.text('Download concluído: Relatório Completo de Saúde'),
       findsOneWidget,
@@ -631,6 +638,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(PdfPreviewScreen), findsNothing);
     expect(find.byType(IndicadoresScreen), findsOneWidget);
+  });
+
+  testWidgets('"Gerar Relatório Completo (PDF)": falha mostra o aviso', (
+    tester,
+  ) async {
+    final reports = FakeReportsRepository()
+      ..onCreate = (_) async => throw const NetworkException();
+    await _pumpIndicadores(tester, reports: reports);
+    final button = find.widgetWithText(
+      AppButton,
+      'Gerar Relatório Completo (PDF)',
+    );
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Não foi possível gerar o relatório.'),
+      findsOneWidget,
+    );
+    expect(find.byType(PdfPreviewScreen), findsNothing);
+    await _waitToasts(tester);
   });
 
   testWidgets('Tema escuro e tela pequena: sem overflow e com rolagem', (

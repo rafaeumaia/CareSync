@@ -473,6 +473,102 @@ void main() {
       expect(text, isNot(contains(secret)), reason: secret);
     }
   });
+
+  group('getBytes (download de arquivos)', () {
+    final pdf = Uint8List.fromList([0x25, 0x50, 0x44, 0x46, 0x2d, 1, 2, 3]);
+    ResponseBody pdfResponse() => ResponseBody.fromBytes(
+      pdf,
+      200,
+      headers: {
+        Headers.contentTypeHeader: ['application/pdf'],
+      },
+    );
+
+    test('devolve os bytes, com Bearer e Accept do tipo pedido', () async {
+      final c = _client(handler: (_) async => pdfResponse());
+      final bytes = await c.client.getBytes(
+        'files/1/download/',
+        accept: 'application/pdf',
+      );
+      expect(bytes, pdf);
+      final request = c.http.requests.single;
+      expect(request.method, 'GET');
+      expect(_bearer(request), 'Bearer access-1');
+      expect(request.headers['Accept'], 'application/pdf, application/json');
+      expect(request.responseType, ResponseType.bytes);
+    });
+
+    test('401: refresh automático e repete com o token novo', () async {
+      final c = _client(
+        handler: (r) async {
+          if (r.path == 'auth/refresh/') {
+            return jsonResponse(200, {
+              'access': 'access-2',
+              'refresh': 'refresh-2',
+            });
+          }
+          return _bearer(r) == 'Bearer access-2'
+              ? pdfResponse()
+              : jsonResponse(401, {'code': 'token_not_valid'});
+        },
+      );
+      expect(await c.client.getBytes('files/1/download/'), pdf);
+      expect(c.http.authorizationsTo('files/1/download/'), [
+        'Bearer access-1',
+        'Bearer access-2',
+      ]);
+    });
+
+    test('erros em JSON viram ApiException (404, 409, 400, 5xx)', () async {
+      for (final (status, body, matcher) in [
+        (404, {'detail': 'Não encontrado.'}, isA<NotFoundException>()),
+        (
+          409,
+          {'detail': 'Pessoa cuidada arquivada.'},
+          isA<ConflictException>().having(
+            (e) => e.message,
+            'message',
+            'Pessoa cuidada arquivada.',
+          ),
+        ),
+        (
+          400,
+          {
+            'to': ['Inválido.'],
+          },
+          isA<ValidationException>().having((e) => e.fieldErrors['to'], 'to', [
+            'Inválido.',
+          ]),
+        ),
+        (500, {'detail': 'x'}, isA<ServerException>()),
+      ]) {
+        final c = _client(handler: (_) async => jsonResponse(status, body));
+        await expectLater(
+          c.client.getBytes('files/1/download/'),
+          throwsA(matcher),
+          reason: '$status',
+        );
+      }
+    });
+
+    test('sem conexão e timeout', () async {
+      final offlineClient = _client(handler: offline);
+      await expectLater(
+        offlineClient.client.getBytes('x/'),
+        throwsA(isA<NetworkException>()),
+      );
+      final slow = _client(
+        handler: (r) => throw DioException(
+          requestOptions: r,
+          type: DioExceptionType.receiveTimeout,
+        ),
+      );
+      await expectLater(
+        slow.client.getBytes('x/'),
+        throwsA(isA<TimeoutApiException>()),
+      );
+    });
+  });
 }
 
 /// Armazenamento com access e sem refresh.

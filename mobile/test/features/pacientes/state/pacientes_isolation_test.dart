@@ -16,14 +16,11 @@ import 'package:caresync/features/medicacoes/state/medicacoes_providers.dart';
 import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/domain/paciente.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
-import 'package:caresync/features/relatorios/data/health_report_content.dart';
-import 'package:caresync/features/relatorios/data/health_report_data_source.dart';
 import 'package:caresync/features/relatorios/domain/health_report.dart';
+import 'package:caresync/features/relatorios/domain/relatorio.dart';
 import 'package:caresync/features/relatorios/state/relatorios_providers.dart';
 
 import '../../../helpers/fake_notification_gateway.dart';
-import '../../../helpers/fake_paciente_repository.dart';
-import '../../../helpers/fake_pdf.dart';
 import '../../../helpers/fake_session.dart';
 
 final _today = DateTime(2026, 11, 30);
@@ -94,6 +91,18 @@ Future<DashboardSummary> _dashboard(ProviderContainer c) async {
   }
 }
 
+Future<List<RelatorioGerado>> _relatorios(ProviderContainer c) async {
+  final sub = c.listen(relatoriosProvider, (_, _) {});
+  try {
+    final List<RelatorioGerado>? lista = await c.read(
+      relatoriosProvider.future,
+    );
+    return lista!;
+  } finally {
+    sub.close();
+  }
+}
+
 void _select(ProviderContainer c, String id) =>
     c.read(pacienteAtivoIdProvider.notifier).select(id);
 
@@ -147,7 +156,7 @@ void main() {
       expect(await _indicadores(c), isEmpty);
       expect((await _alimentacao(c)).refeicoes, isEmpty);
       expect((await _alimentacao(c)).hidratacao.consumedMl, 0);
-      expect(await c.read(relatoriosProvider.future), isEmpty);
+      expect(await _relatorios(c), isEmpty);
       final resumo = await _dashboard(c);
       expect(resumo.pessoa.id, nova.id);
       expect(resumo.tarefas, isEmpty);
@@ -313,103 +322,28 @@ void main() {
   });
 
   group('Relatórios', () {
-    test('O PDF usa só os dados e a identificação da pessoa ativa', () async {
+    test('Relatório gerado fica só no histórico da pessoa', () async {
       final (c, _) = await _container();
-      // Até o fim de dezembro, para incluir a consulta agendada do José.
       final request = HealthReportRequest(
         period: ReportPeriod(
-          start: DateTime(2026, 11, 1),
-          end: DateTime(2026, 12, 31),
+          start: DateTime(2026, 10, 1),
+          end: DateTime(2026, 10, 22),
         ),
         secoes: SecaoRelatorio.values.toSet(),
       );
-
       _select(c, _jose);
-      final data = await c.read(healthReportDataSourceProvider).load(request);
-      expect(data.patient!.name, 'José Pereira Lima');
-      expect(data.patient!.details['Condições de saúde'], 'Artrose');
-      expect(data.medicacoes!.medicacoes.map((m) => m.name), [
-        'Cálcio + Vitamina D',
-        'Paracetamol',
-      ]);
-      expect(data.consultas!.agendadas.map((x) => x.doctor), [
-        'Dr. Paulo Mendes',
-      ]);
-      expect(data.consultas!.realizadas, isEmpty);
-      expect(
-        data.alimentacao!.value!.map((r) => r.description),
-        isNot(contains('Leite + pão integral + fruta')),
-      );
-      expect(data.hidratacao!.value!.consumedMl, 600);
-      expect(
-        data.indicadores!.any((r) => r.type == IndicatorType.glucose),
-        isFalse,
-      );
-      final rows = HealthReportContent.identification(data);
-      expect(rows.first, ('Paciente', 'José Pereira Lima'));
-      expect(
-        rows.any((r) => r.$2.contains('Maria')),
-        isFalse,
-        reason: 'nada da Maria na identificação',
-      );
-
-      // Gerado de verdade e guardado só na lista do José.
-      final report = await c
-          .read(relatoriosProvider.notifier)
-          .generate(request);
-      expect(isPdf(report.pdf.bytes), isTrue);
-      expect(c.read(relatoriosProvider).value, hasLength(1));
-      _select(c, _maria);
+      final sub = c.listen(relatoriosProvider, (_, _) {});
+      addTearDown(sub.close);
       expect(await c.read(relatoriosProvider.future), isEmpty);
-    });
-
-    test('Identificação: campos vazios omitidos; sem nome, nada', () {
-      final patient = reportPatientFrom(
-        const Paciente(
-          id: 'x',
-          name: '  Helena  ',
-          birthDate: null,
-          address: '   ',
-          conditions: ['', 'Asma'],
-          observations: '',
-        ),
-        _today,
-        contacts: const [ContatoEmergencia(id: 9, name: '', phone: '')],
-      )!;
-      expect(patient.name, 'Helena');
-      expect(patient.details, {'Condições de saúde': 'Asma'});
-
-      expect(
-        reportPatientFrom(
-          Paciente(
-            id: 'y',
-            name: ' ',
-            birthDate: DateTime(1950),
-            address: 'Rua',
-            conditions: const [],
-            observations: '',
-          ),
-          _today,
-        ),
-        isNull,
-      );
-
-      final maria = reportPatientFrom(
-        demoMaria,
-        _today,
-        contacts: demoContatosMaria,
-      )!;
-      expect(maria.details, {
-        'Idade': '79 anos',
-        'Data de nascimento': '15/03/1947',
-        'Endereço': 'Rua das Flores, 123 - Centro',
-        'Condições de saúde': 'Hipertensão, Diabetes tipo 2',
-        'Contatos de emergência':
-            'João Silva (Filho) — (11) 98765-4321\n'
-            'Ana Santos (Filha) — (11) 98765-1234',
-        'Observações médicas':
-            'Alergia a dipirona. Prefere medicamentos pela manhã.',
-      });
+      final relatorio = await c
+          .read(relatoriosProvider.notifier)
+          .gerar(_jose, request);
+      expect(c.read(relatoriosProvider).value!.map((r) => r.id), [
+        relatorio.id,
+      ]);
+      _select(c, _maria);
+      final maria = await c.read(relatoriosProvider.future);
+      expect(maria!.map((r) => r.id), isNot(contains(relatorio.id)));
     });
 
     test('Idade completa pela data de nascimento', () {

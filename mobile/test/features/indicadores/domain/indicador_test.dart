@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:caresync/features/indicadores/domain/indicador.dart';
 import 'package:caresync/features/indicadores/domain/indicator_validation.dart';
-import 'package:caresync/features/relatorios/data/health_report_content.dart';
 
 IndicatorRecord _rec(
   int id,
@@ -90,35 +89,6 @@ void main() {
       expect(ChartPeriod.week.start(today), DateTime(2026, 10, 16));
       expect(ChartPeriod.month.start(today), DateTime(2026, 9, 23));
       expect(ChartPeriod.quarter.start(today), DateTime(2026, 7, 25));
-    });
-
-    test('37-40 mínima, máxima e média; pressão com sistólica e diastólica '
-        'separadas', () {
-      final rows = HealthReportContent.indicatorSummaryRows([
-        _rec(1, IndicatorType.pressure, DateTime(2026, 10, 20, 8), 130, 85),
-        _rec(2, IndicatorType.pressure, DateTime(2026, 10, 21, 8), 120, 80),
-        _rec(3, IndicatorType.pressure, DateTime(2026, 10, 22, 8), 125, 86),
-        _rec(4, IndicatorType.glucose, DateTime(2026, 10, 21, 8), 100),
-        _rec(5, IndicatorType.glucose, DateTime(2026, 10, 22, 7), 105.5),
-      ]);
-      expect(rows[0], [
-        'Pressão Arterial',
-        '125/86 mmHg',
-        '22/10/2026 às 08:00',
-        '120/80 mmHg',
-        '130/86 mmHg',
-        '125/83.7 mmHg',
-        '3',
-      ]);
-      expect(rows[1], [
-        'Glicemia',
-        '105.5 mg/dL',
-        '22/10/2026 às 07:00',
-        '100 mg/dL',
-        '105.5 mg/dL',
-        '102.8 mg/dL',
-        '2',
-      ]);
     });
   });
 

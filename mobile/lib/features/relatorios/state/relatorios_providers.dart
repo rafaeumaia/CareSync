@@ -1,99 +1,107 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/data/paciente_scoped.dart';
+import '../../../core/api/api_exception.dart';
+import '../../../core/api/api_providers.dart';
 import '../../../core/pdf/generated_pdf.dart';
-import '../../../core/session/current_user.dart';
-import '../../alimentacao/state/alimentacao_providers.dart';
-import '../../consultas/state/consultas_providers.dart';
-import '../../indicadores/state/indicadores_providers.dart';
-import '../../medicacoes/state/medicacoes_providers.dart';
 import '../../pacientes/state/pacientes_providers.dart';
-import '../data/health_report_data_source.dart';
-import '../data/health_report_pdf_builder.dart';
-import '../data/health_report_service.dart';
-import '../data/relatorio_repository.dart';
+import '../data/reports_repository.dart';
 import '../domain/health_report.dart';
 import '../domain/relatorio.dart';
 
-/// Relatórios gerados na sessão, por pessoa cuidada. Trocar pela
-/// implementação HTTP quando a API Django existir.
-final relatorioRepositoriesProvider =
-    Provider<PacienteScoped<RelatorioRepository>>(
-      (ref) => accountScopedStore(ref, (_) => InMemoryRelatorioRepository()),
-    );
-
-/// Relatórios da pessoa cuidada ativa.
-final relatorioRepositoryProvider = Provider<RelatorioRepository>(
-  (ref) => ref
-      .watch(relatorioRepositoriesProvider)
-      .of(ref.watch(pacienteAtivoIdProvider)),
+/// Relatórios pela API (`care-recipients/{uuid}/reports/`).
+final reportsRepositoryProvider = Provider<ReportsRepository>(
+  (ref) => ApiReportsRepository(ref.watch(apiClientProvider)),
 );
 
-/// De onde vêm os dados dos relatórios: hoje, os repositórios do app — os
-/// da pessoa cuidada ativa (todos da mesma pessoa, nunca misturados).
-final healthReportDataSourceProvider = Provider<HealthReportDataSource>(
-  (ref) => AppHealthReportDataSource(
-    indicadores: ref.watch(indicadoresRepositoryProvider),
-    consultas: ref.watch(consultaRepositoryProvider),
-    medicacoes: ref.watch(medicacaoRepositoryProvider),
-    alimentacao: ref.watch(alimentacaoRepositoryProvider),
-    clock: ref.watch(clockProvider),
-    paciente: ref.watch(pacienteRepositoryProvider),
-    pacienteId: ref.watch(pacienteAtivoIdProvider),
-    generatedBy: ref.watch(currentUserProvider).name,
-  ),
-);
+/// Histórico de relatórios da pessoa cuidada ativa, do servidor (a única
+/// fonte: nada é gerado nem guardado localmente).
+///
+/// `null`: sem pessoa ativa (nada é pedido à API). Trocar a pessoa recria o
+/// notifier: respostas pendentes da anterior são descartadas. Liberado ao
+/// sair da tela (a próxima abertura busca de novo).
+final relatoriosProvider =
+    AsyncNotifierProvider.autoDispose<
+      RelatoriosNotifier,
+      List<RelatorioGerado>?
+    >(RelatoriosNotifier.new, retry: _semRepeticao);
 
-/// Monta os PDFs (guarda as fontes carregadas entre gerações).
-final healthReportPdfBuilderProvider = Provider<HealthReportPdfBuilder>(
-  (ref) => HealthReportPdfBuilder(),
-);
+Duration? _semRepeticao(int retryCount, Object error) => null;
 
-final healthReportServiceProvider = Provider<HealthReportService>(
-  (ref) => HealthReportService(
-    dataSource: ref.watch(healthReportDataSourceProvider),
-    builder: ref.watch(healthReportPdfBuilderProvider),
-  ),
-);
+/// Geração pedida sem pessoa cuidada ativa (as telas impedem antes).
+class SemPacienteRelatorioException implements Exception {
+  const SemPacienteRelatorioException();
 
-/// Um relatório recém-gerado e o seu PDF.
-class GeneratedReport {
-  const GeneratedReport({required this.relatorio, required this.pdf});
+  static const message =
+      'Cadastre ou selecione uma pessoa cuidada para gerar relatórios.';
 
-  final RelatorioGerado relatorio;
-  final GeneratedPdf pdf;
+  @override
+  String toString() => message;
 }
 
-/// Relatórios gerados na sessão, do mais recente para o mais antigo.
-final relatoriosProvider =
-    AsyncNotifierProvider<RelatoriosNotifier, List<RelatorioGerado>>(
-      RelatoriosNotifier.new,
-    );
+/// O relatório não existe mais no servidor (404 no detalhe/download).
+const relatorioIndisponivelMessage =
+    'Este relatório não está mais disponível. A lista foi atualizada.';
 
-class RelatoriosNotifier extends AsyncNotifier<List<RelatorioGerado>> {
+class RelatoriosNotifier extends AsyncNotifier<List<RelatorioGerado>?> {
+  /// Pessoa destes dados (fixa: trocar a pessoa recria o notifier).
+  String? _pacienteId;
+
   @override
-  Future<List<RelatorioGerado>> build() =>
-      ref.watch(relatorioRepositoryProvider).fetchAll();
-
-  /// Gera o PDF de [request], guarda-o na lista e o devolve. É o único
-  /// caminho de geração do app (Relatórios e Indicadores).
-  ///
-  /// O serviço (dados) e a lista (onde guardar) são lidos juntos, no início:
-  /// pertencem à mesma pessoa mesmo que a seleção mude durante a geração.
-  Future<GeneratedReport> generate(HealthReportRequest request) async {
-    final service = ref.read(healthReportServiceProvider);
-    final repository = ref.read(relatorioRepositoryProvider);
-    final result = await service.generate(request);
-    final relatorio = await repository.add(
-      request: request,
-      generatedAt: result.generatedAt,
-      pdf: result.pdf,
-    );
-    state = AsyncData([relatorio, ...?state.value]);
-    return GeneratedReport(relatorio: relatorio, pdf: result.pdf);
+  Future<List<RelatorioGerado>?> build() {
+    final pacienteId = ref.watch(pacienteAtivoIdProvider);
+    _pacienteId = pacienteId;
+    if (pacienteId == null) return Future.value(null);
+    return ref.watch(reportsRepositoryProvider).list(pacienteId);
   }
 
-  /// O PDF de um relatório da lista.
-  Future<GeneratedPdf> pdfFor(int id) =>
-      ref.read(relatorioRepositoryProvider).fetchPdf(id);
+  /// Busca de novo (ex.: "Tentar novamente").
+  void reload() => ref.invalidateSelf();
+
+  bool _isCurrent(String pacienteId) =>
+      ref.mounted &&
+      _pacienteId == pacienteId &&
+      ref.read(pacienteAtivoIdProvider) == pacienteId;
+
+  /// Gera no servidor um relatório de [pacienteId] (a pessoa em que o
+  /// pedido foi feito, mesmo que a ativa mude antes da resposta) e o põe no
+  /// topo do histórico, se a lista ainda for dessa pessoa. Lança
+  /// `ApiException`; a lista não muda com erro.
+  Future<RelatorioGerado> gerar(
+    String pacienteId,
+    HealthReportRequest request,
+  ) async {
+    final repository = ref.read(reportsRepositoryProvider);
+    final relatorio = await repository.create(pacienteId, request);
+    final current = _isCurrent(pacienteId) ? state.value : null;
+    if (current != null) {
+      state = AsyncData([
+        relatorio,
+        for (final r in current)
+          if (r.id != relatorio.id) r,
+      ]);
+    }
+    return relatorio;
+  }
+
+  /// Baixa o PDF guardado de [relatorio] (de [pacienteId]). Nada é
+  /// remontado com os dados atuais. 404: o relatório sai da lista e o erro
+  /// é repassado.
+  Future<GeneratedPdf> baixar(
+    String pacienteId,
+    RelatorioGerado relatorio,
+  ) async {
+    final repository = ref.read(reportsRepositoryProvider);
+    try {
+      return await repository.download(pacienteId, relatorio);
+    } on NotFoundException {
+      final current = _isCurrent(pacienteId) ? state.value : null;
+      if (current != null) {
+        state = AsyncData([
+          for (final r in current)
+            if (r.id != relatorio.id) r,
+        ]);
+      }
+      rethrow;
+    }
+  }
 }

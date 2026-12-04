@@ -26,8 +26,8 @@ class FakeNotificationGateway implements LocalNotificationGateway {
 
   @override
   Future<List<PendingNotification>> pending() async => [
-        for (final n in scheduled.values)
-          PendingNotification(id: n.id, payload: n.payload),
-        ...extraPending,
-      ];
+    for (final n in scheduled.values)
+      PendingNotification(id: n.id, payload: n.payload),
+    ...extraPending,
+  ];
 }

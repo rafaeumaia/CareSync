@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
@@ -74,6 +76,41 @@ class ApiClient {
   Future<dynamic> delete(String path) =>
       _send(() => dio.delete<dynamic>(path, options: _options()));
 
+  /// Baixa um arquivo autenticado (ex.: PDF) e devolve os bytes. [accept]
+  /// é o tipo esperado; respostas de erro (JSON) viram [ApiException] como
+  /// nos demais métodos. Nunca registra o conteúdo nem cabeçalhos.
+  Future<Uint8List> getBytes(String path, {String accept = '*/*'}) async {
+    try {
+      final response = await dio.get<List<int>>(
+        path,
+        options: Options(
+          responseType: ResponseType.bytes,
+          headers: {'Accept': '$accept, application/json'},
+          extra: const {AuthExtra.public: false},
+        ),
+      );
+      final data = response.data ?? const <int>[];
+      return data is Uint8List ? data : Uint8List.fromList(data);
+    } on DioException catch (error) {
+      throw ApiException.fromDio(_decodeErrorBody(error));
+    }
+  }
+
+  /// O corpo de um erro de download chega em bytes: vira JSON (se for) para
+  /// a tradução padrão ler `detail` e os erros de campo.
+  static DioException _decodeErrorBody(DioException error) {
+    final response = error.response;
+    final data = response?.data;
+    if (response != null && data is List<int>) {
+      try {
+        response.data = jsonDecode(utf8.decode(data));
+      } on FormatException {
+        response.data = null;
+      }
+    }
+    return error;
+  }
+
   static Future<dynamic> _send(
     Future<Response<dynamic>> Function() request,
   ) async {
@@ -91,7 +128,10 @@ class _SafeLogInterceptor extends Interceptor {
   const _SafeLogInterceptor();
 
   @override
-  void onResponse(Response<dynamic> response, ResponseInterceptorHandler handler) {
+  void onResponse(
+    Response<dynamic> response,
+    ResponseInterceptorHandler handler,
+  ) {
     debugPrint(
       '[api] ${response.requestOptions.method} '
       '${response.requestOptions.path} → ${response.statusCode}',

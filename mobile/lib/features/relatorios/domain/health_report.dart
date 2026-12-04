@@ -1,28 +1,35 @@
-import '../../alimentacao/domain/hidratacao.dart';
-import '../../alimentacao/domain/refeicao.dart';
-import '../../consultas/domain/consulta.dart';
-import '../../indicadores/domain/indicador.dart';
-import '../../medicacoes/domain/medicacao.dart';
+import '../../pacientes/domain/paciente.dart' show formatApiDate;
 
-/// Seções possíveis de um relatório de saúde, na ordem do documento.
+/// Seções de um relatório, na ordem do documento, com os valores da API
+/// (`ReportSection` no backend).
 enum SecaoRelatorio {
-  indicadores('Indicadores de saúde', 'Indicadores de Saúde'),
-  consultas('Consultas', 'Consultas'),
-  medicacoes('Medicamentos', 'Medicamentos'),
-  alimentacao('Alimentação', 'Alimentação'),
-  hidratacao('Hidratação', 'Hidratação');
+  indicadores('indicadores', 'Indicadores de saúde', 'Indicadores de Saúde'),
+  consultas('consultas', 'Consultas', 'Consultas'),
+  medicacoes('medicamentos', 'Medicamentos', 'Medicamentos'),
+  alimentacao('alimentacao', 'Alimentação', 'Alimentação'),
+  hidratacao('hidratacao', 'Hidratação', 'Hidratação');
 
-  const SecaoRelatorio(this.label, this.titleLabel);
+  const SecaoRelatorio(this.apiValue, this.label, this.titleLabel);
 
-  /// Nome da seção (formulário, badges e PDF).
+  /// Valor enviado e recebido da API.
+  final String apiValue;
+
+  /// Nome da seção (formulário e badges).
   final String label;
 
   /// Nome usado no título do relatório ("Relatório de Indicadores de
   /// Saúde").
   final String titleLabel;
+
+  /// Seção vinda da API. Valor fora do contrato é erro.
+  static SecaoRelatorio fromApi(String value) => values.firstWhere(
+    (s) => s.apiValue == value,
+    orElse: () => throw FormatException('Seção de relatório inválida', value),
+  );
 }
 
-/// Período do relatório: de [start] a [end], dias inteiros (inclusive).
+/// Período do relatório: de [start] a [end], dias inteiros (inclusive),
+/// no fuso da pessoa cuidada.
 class ReportPeriod {
   ReportPeriod({required DateTime start, required DateTime end})
     : start = DateTime(start.year, start.month, start.day),
@@ -34,16 +41,26 @@ class ReportPeriod {
     end: today,
   );
 
+  /// Limite da API (`REPORT_MAX_DAYS`, padrão 366): a geração é síncrona.
+  static const maxDays = 366;
+
   final DateTime start;
   final DateTime end;
 
-  /// A data final não pode ser anterior à inicial.
-  bool get isValid => !end.isBefore(start);
+  /// Dias do período, contando o primeiro e o último.
+  int get days =>
+      DateTime.utc(
+        end.year,
+        end.month,
+        end.day,
+      ).difference(DateTime.utc(start.year, start.month, start.day)).inDays +
+      1;
 
-  /// Se [moment] cai num dos dias do período.
-  bool contains(DateTime moment) =>
-      !moment.isBefore(start) &&
-      moment.isBefore(DateTime(end.year, end.month, end.day + 1));
+  /// A data final não pode ser anterior à inicial.
+  bool get isOrdered => !end.isBefore(start);
+
+  /// Ordenado e dentro do limite da API.
+  bool get isValid => isOrdered && days <= maxDays;
 
   @override
   bool operator ==(Object other) =>
@@ -56,119 +73,38 @@ class ReportPeriod {
 /// Título automático a partir das seções: "Relatório Completo de Saúde"
 /// com todas, "Relatório de Consultas" com uma só e "Relatório de Saúde"
 /// nos demais casos.
-String reportTitleFor(Set<SecaoRelatorio> secoes) {
-  if (secoes.length == SecaoRelatorio.values.length) {
+String reportTitleFor(Iterable<SecaoRelatorio> secoes) {
+  final set = secoes.toSet();
+  if (set.length == SecaoRelatorio.values.length) {
     return 'Relatório Completo de Saúde';
   }
-  if (secoes.length == 1) return 'Relatório de ${secoes.single.titleLabel}';
+  if (set.length == 1) return 'Relatório de ${set.single.titleLabel}';
   return 'Relatório de Saúde';
 }
 
-/// O que gerar: período e seções. Qualquer tela pode montar um pedido
-/// (Relatórios, "Gerar Relatório Completo" em Indicadores).
+/// O que gerar: período e seções (Relatórios e "Gerar Relatório Completo"
+/// em Indicadores).
 class HealthReportRequest {
   HealthReportRequest({
     required this.period,
     required Set<SecaoRelatorio> secoes,
-    String? title,
   }) : secoes = {
          for (final s in SecaoRelatorio.values)
            if (secoes.contains(s)) s,
-       },
-       title = title ?? reportTitleFor(secoes);
+       };
 
   final ReportPeriod period;
 
   /// Seções pedidas, sempre na ordem de [SecaoRelatorio].
   final Set<SecaoRelatorio> secoes;
-  final String title;
 
   bool get isValid => period.isValid && secoes.isNotEmpty;
-}
 
-/// Identificação do paciente/idoso. Ainda não existe no app (Perfil não foi
-/// implementado); quando ausente, o PDF omite esse bloco.
-class ReportPatient {
-  const ReportPatient({required this.name, this.details = const {}});
-
-  final String name;
-
-  /// Outros dados na ordem de exibição (ex.: "Idade" → "78 anos").
-  final Map<String, String> details;
-}
-
-/// Consultas do período, separadas como nas abas de Consultas.
-class ConsultasReportSection {
-  const ConsultasReportSection({
-    required this.agendadas,
-    required this.realizadas,
-  });
-
-  /// A partir de hoje, da mais próxima para a mais distante.
-  final List<Consulta> agendadas;
-
-  /// Antes de hoje, da mais recente para a mais antiga.
-  final List<Consulta> realizadas;
-}
-
-/// Medicamentos ativos. O relatório local ainda não lê o histórico de
-/// doses por data: a lista é a atual e a situação é a das doses de hoje
-/// ([doses], da API), mostrada só quando hoje está no período
-/// ([statusDate]).
-class MedicacoesReportSection {
-  const MedicacoesReportSection({
-    required this.medicacoes,
-    this.statusDate,
-    this.doses = const {},
-  });
-
-  final List<Medicacao> medicacoes;
-  final DateTime? statusDate;
-
-  /// Doses de hoje por medicamento.
-  final Map<int, List<DoseMedicacao>> doses;
-}
-
-/// Dados que o app guarda só para o dia atual (refeições, hidratação).
-/// [value] é nulo quando hoje ([date]) está fora do período.
-class TodayOnlySection<T> {
-  const TodayOnlySection({required this.date, this.value});
-
-  final DateTime date;
-  final T? value;
-
-  bool get inPeriod => value != null;
-}
-
-/// Todos os dados de um relatório, já reunidos. O PDF é montado só a partir
-/// daqui; quem reúne os dados (hoje, os repositórios do app; no futuro, a
-/// API Django) fica separado. Seções nulas não foram pedidas.
-class HealthReportData {
-  const HealthReportData({
-    required this.title,
-    required this.period,
-    required this.generatedAt,
-    this.generatedBy,
-    this.patient,
-    this.indicadores,
-    this.consultas,
-    this.medicacoes,
-    this.alimentacao,
-    this.hidratacao,
-  });
-
-  final String title;
-  final ReportPeriod period;
-  final DateTime generatedAt;
-
-  /// Nome de quem gerou (o usuário logado).
-  final String? generatedBy;
-  final ReportPatient? patient;
-
-  /// Medições do período, da mais antiga para a mais recente.
-  final List<IndicatorRecord>? indicadores;
-  final ConsultasReportSection? consultas;
-  final MedicacoesReportSection? medicacoes;
-  final TodayOnlySection<List<Refeicao>>? alimentacao;
-  final TodayOnlySection<Hidratacao>? hidratacao;
+  /// Corpo do `POST reports/`: só os campos aceitos pela API (`from`/`to`
+  /// inclusivos e os valores das seções).
+  Map<String, dynamic> toJson() => {
+    'from': formatApiDate(period.start),
+    'to': formatApiDate(period.end),
+    'sections': [for (final s in secoes) s.apiValue],
+  };
 }

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/pdf/pdf_delivery.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -9,9 +8,9 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_icon_action_button.dart';
 import '../../../../core/widgets/lucide_icon.dart';
-import '../../data/health_report_content.dart';
 import '../../domain/health_report.dart';
 import '../../domain/relatorio.dart';
+import '../report_flow.dart';
 
 /// Card de um relatório gerado, no visual do card do protótipo
 /// (`RelatoriosScreen.tsx`), com padding de 16px:
@@ -24,8 +23,8 @@ import '../../domain/relatorio.dart';
 /// - 16px abaixo (`mt-4`), "Baixar" e "Compartilhar": botões `outline`
 ///   `size="sm"` (32px) divididos igualmente, a 8px um do outro.
 ///
-/// Enquanto uma entrega está em andamento ([busy]), o botão dela mostra o
-/// carregamento e o outro fica desabilitado.
+/// Enquanto uma ação está em andamento ([busy]: o PDF está sendo baixado),
+/// o botão dela mostra o carregamento e os demais ficam desabilitados.
 class RelatorioCard extends StatelessWidget {
   const RelatorioCard({
     super.key,
@@ -40,7 +39,7 @@ class RelatorioCard extends StatelessWidget {
   final VoidCallback onView;
   final VoidCallback onDownload;
   final VoidCallback onShare;
-  final PdfDelivery? busy;
+  final AcaoRelatorio? busy;
 
   /// Cor do badge de cada seção (as cores de domínio do app).
   static Color sectionColor(CareSyncColors colors, SecaoRelatorio secao) =>
@@ -62,7 +61,7 @@ class RelatorioCard extends StatelessWidget {
     );
 
     Widget action({
-      required PdfDelivery kind,
+      required AcaoRelatorio kind,
       required String label,
       required String icon,
       required VoidCallback onPressed,
@@ -84,7 +83,8 @@ class RelatorioCard extends StatelessWidget {
 
     return AppCard(
       padding: const EdgeInsets.all(16),
-      onTap: onView,
+      // Com um download em andamento, tocar de novo não baixa outra vez.
+      onTap: busy == null ? onView : () {},
       semanticLabel: 'Visualizar ${relatorio.title}',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -137,19 +137,19 @@ class RelatorioCard extends StatelessWidget {
                             ).withValues(alpha: 0.1),
                             foregroundColor: sectionColor(colors, secao),
                           ),
-                        Text(formatFileSize(relatorio.sizeInBytes), style: xs),
+                        Text(formatFileSize(relatorio.fileSize), style: xs),
                       ],
                     ),
                     const SizedBox(height: 8),
                     Text(
                       'Período: '
-                      '${HealthReportContent.period(relatorio.period)}',
+                      '${formatReportPeriod(relatorio.period)}',
                       style: xs,
                     ),
                     const SizedBox(height: 2),
                     Text(
                       'Gerado em '
-                      '${HealthReportContent.dateTime(relatorio.generatedAt)}',
+                      '${formatReportDateTime(relatorio.generatedAt)}',
                       style: xs,
                     ),
                   ],
@@ -161,7 +161,7 @@ class RelatorioCard extends StatelessWidget {
                 icon: 'eye',
                 color: colors.primary,
                 semanticLabel: 'Visualizar ${relatorio.title}',
-                onTap: onView,
+                onTap: busy == null ? onView : () {},
               ),
             ],
           ),
@@ -169,14 +169,14 @@ class RelatorioCard extends StatelessWidget {
           Row(
             children: [
               action(
-                kind: PdfDelivery.save,
+                kind: AcaoRelatorio.baixar,
                 label: 'Baixar',
                 icon: 'download',
                 onPressed: onDownload,
               ),
               const SizedBox(width: 8),
               action(
-                kind: PdfDelivery.share,
+                kind: AcaoRelatorio.compartilhar,
                 label: 'Compartilhar',
                 icon: 'share-2',
                 onPressed: onShare,
