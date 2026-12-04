@@ -14,7 +14,7 @@ enum PdfDelivery { save, share }
 ///   sistema;
 /// - falhas (ao obter o arquivo ou ao entregá-lo): toast de erro.
 ///
-/// [load] obtém o PDF (já gerado, ou baixado do servidor no futuro).
+/// [load] obtém o PDF (baixado da API de relatórios).
 /// Retorna `true` se deu certo.
 Future<bool> deliverReportPdf({
   required BuildContext context,
@@ -39,8 +39,9 @@ Future<bool> deliverReportPdf({
         await exporter.share(pdf);
         return true;
     }
-  } catch (error, stackTrace) {
-    debugPrint('Falha ao entregar "$title": $error\n$stackTrace');
+  } catch (error) {
+    // Só o tipo do erro: o título e a mensagem podem identificar a pessoa.
+    debugPrint('Relatório: falha ao entregar o PDF (${error.runtimeType}).');
     if (context.mounted) {
       showAppErrorToast(
         context,

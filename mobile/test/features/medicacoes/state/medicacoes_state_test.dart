@@ -8,13 +8,13 @@ import 'package:caresync/core/notifications/local_notification_gateway.dart';
 import 'package:caresync/core/session/current_user.dart';
 import 'package:caresync/features/medicacoes/domain/medicacao.dart';
 import 'package:caresync/features/medicacoes/state/medicacoes_providers.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 
 import '../../../helpers/fake_medicacao_repository.dart';
 import '../../../helpers/fake_notification_gateway.dart';
 import '../../../helpers/fake_paciente_repository.dart';
 import '../../../helpers/fake_session.dart';
+import '../../../helpers/pacientes_mock.dart';
 
 const _maria = PacientesMock.mariaId;
 const _jose = PacientesMock.joseId;

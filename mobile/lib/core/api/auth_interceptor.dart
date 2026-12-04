@@ -28,6 +28,10 @@ enum _RefreshResult { refreshed, expired, offline }
 ///   [onSessionExpired] e todas as requisições falham com
 ///   [SessionExpiredException]. Sem conexão no refresh, a sessão é mantida
 ///   e a requisição falha com [NetworkException].
+/// - A sessão mudou durante o refresh (logout, ou login de outra conta): o
+///   resultado é descartado. Os tokens novos não são gravados (a sessão
+///   encerrada não "ressuscita") e a sessão atual não é apagada nem
+///   encerrada; a requisição antiga falha com [SessionExpiredException].
 class AuthInterceptor extends Interceptor {
   AuthInterceptor({
     required this._dio,
@@ -102,12 +106,16 @@ class AuthInterceptor extends Interceptor {
   Future<_RefreshResult> _refresh() async {
     final refresh = await _storage.readRefreshToken();
     if (refresh == null) return await _expire();
+    // A sessão que pediu o refresh ainda é a do aparelho?
+    Future<bool> sameSession() async =>
+        await _storage.readRefreshToken() == refresh;
     try {
       final response = await _dio.post<Map<String, dynamic>>(
         refreshPath,
         data: {'refresh': refresh},
         options: Options(extra: {AuthExtra.public: true}),
       );
+      if (!await sameSession()) return _RefreshResult.expired;
       final body = response.data ?? const {};
       final access = body['access'];
       if (access is! String) return await _expire();
@@ -122,7 +130,12 @@ class AuthInterceptor extends Interceptor {
       return _RefreshResult.refreshed;
     } on DioException catch (error) {
       final status = error.response?.statusCode;
-      if (status == 400 || status == 401) return await _expire();
+      if (status == 400 || status == 401) {
+        // Refresh recusado depois de um logout já é o fim daquela sessão:
+        // nada a apagar nem a avisar (poderia ser a sessão de outra conta).
+        if (!await sameSession()) return _RefreshResult.expired;
+        return await _expire();
+      }
       return _RefreshResult.offline;
     }
   }

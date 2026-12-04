@@ -2,7 +2,7 @@ from django.conf import settings
 from django.urls import reverse
 from rest_framework import serializers
 
-from apps.core.serializers import AuthorSerializer
+from apps.core.serializers import AuthorSerializer, LocalDayField
 
 from .models import Report, ReportSection
 
@@ -11,8 +11,8 @@ class ReportCreateSerializer(serializers.Serializer):
     """Pedido de relatório: dias locais da pessoa cuidada, inclusivos."""
 
     # `from` é palavra reservada em Python; o campo é renomeado em `get_fields`.
-    from_ = serializers.DateField(help_text="Primeiro dia (AAAA-MM-DD), inclusivo.")
-    to = serializers.DateField(help_text="Último dia (AAAA-MM-DD), inclusivo.")
+    from_ = LocalDayField(help_text="Primeiro dia (AAAA-MM-DD), inclusivo.")
+    to = LocalDayField(help_text="Último dia (AAAA-MM-DD), inclusivo.")
     sections = serializers.ListField(
         child=serializers.ChoiceField(choices=ReportSection.choices),
         required=False,

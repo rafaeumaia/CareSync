@@ -5,10 +5,11 @@ import 'package:crypto/crypto.dart' as crypto;
 
 import 'package:caresync/core/api/api_exception.dart';
 import 'package:caresync/core/pdf/generated_pdf.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/relatorios/data/reports_repository.dart';
 import 'package:caresync/features/relatorios/domain/health_report.dart';
 import 'package:caresync/features/relatorios/domain/relatorio.dart';
+
+import 'pacientes_mock.dart';
 
 /// Bytes de um PDF mínimo com [marker] (o "conteúdo" daquele momento).
 Uint8List fakePdfBytes(String marker) =>

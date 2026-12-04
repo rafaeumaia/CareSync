@@ -1,7 +1,8 @@
 import 'package:caresync/core/api/api_exception.dart';
 import 'package:caresync/features/indicadores/data/indicadores_repository.dart';
 import 'package:caresync/features/indicadores/domain/indicador.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
+
+import 'pacientes_mock.dart';
 
 /// Medições de demonstração da Maria (as do protótipo), com datas relativas
 /// a [today]:

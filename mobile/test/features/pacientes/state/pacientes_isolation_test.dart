@@ -13,7 +13,6 @@ import 'package:caresync/features/indicadores/domain/indicador.dart';
 import 'package:caresync/features/indicadores/state/indicadores_providers.dart';
 import 'package:caresync/features/medicacoes/domain/medicacao_reminder.dart';
 import 'package:caresync/features/medicacoes/state/medicacoes_providers.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/domain/paciente.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 import 'package:caresync/features/relatorios/domain/health_report.dart';
@@ -22,6 +21,7 @@ import 'package:caresync/features/relatorios/state/relatorios_providers.dart';
 
 import '../../../helpers/fake_notification_gateway.dart';
 import '../../../helpers/fake_session.dart';
+import '../../../helpers/pacientes_mock.dart';
 
 final _today = DateTime(2026, 11, 30);
 final _now = DateTime(2026, 11, 30, 14, 5);

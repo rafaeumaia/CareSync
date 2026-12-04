@@ -15,12 +15,12 @@ import 'package:caresync/core/widgets/bottom_nav_shell.dart';
 import 'package:caresync/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:caresync/features/dashboard/presentation/widgets/dashboard_widgets.dart';
 import 'package:caresync/features/dashboard/state/dashboard_providers.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 
 import '../../../helpers/fake_dashboard_repository.dart';
 import '../../../helpers/fake_paciente_repository.dart';
 import '../../../helpers/fake_session.dart';
+import '../../../helpers/pacientes_mock.dart';
 
 const _maria = PacientesMock.mariaId;
 const _jose = PacientesMock.joseId;

@@ -312,6 +312,61 @@ void main() {
       expect(c.expirations, hasLength(1));
       expect(await c.storage.readAccessToken(), isNull);
     });
+
+    test('logout durante o refresh: os tokens novos não são gravados '
+        '(a sessão encerrada não volta)', () async {
+      final gate = Completer<void>();
+      final c = _client(
+        handler: _server(
+          refresh: (r) async {
+            await gate.future;
+            return jsonResponse(200, {
+              'access': 'access-2',
+              'refresh': 'refresh-2',
+            });
+          },
+        ),
+      );
+      final call = c.client
+          .get('dashboard/')
+          .then<Object?>((v) => v, onError: (Object e) => e);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await c.storage.clear(); // logout local enquanto o refresh voava
+      gate.complete();
+
+      expect(await call, isA<SessionExpiredException>());
+      expect(await c.storage.readAccessToken(), isNull);
+      expect(await c.storage.readRefreshToken(), isNull);
+      expect(c.expirations, isEmpty); // nada a avisar: a sessão já acabou
+      expect(c.http.to('dashboard/'), hasLength(1)); // sem repetir
+    });
+
+    test('outra conta entrou durante um refresh recusado: a sessão nova '
+        'não é apagada nem encerrada', () async {
+      final gate = Completer<void>();
+      final c = _client(
+        handler: _server(
+          refresh: (r) async {
+            await gate.future;
+            return jsonResponse(401, {'detail': 'Token inválido.'});
+          },
+        ),
+      );
+      final call = c.client
+          .get('dashboard/')
+          .then<Object?>((v) => v, onError: (Object e) => e);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      // Logout de A e login de B enquanto o refresh de A voava.
+      await c.storage.saveTokens(
+        const AuthTokens(access: 'access-b', refresh: 'refresh-b'),
+      );
+      gate.complete();
+
+      expect(await call, isA<SessionExpiredException>());
+      expect(await c.storage.readAccessToken(), 'access-b');
+      expect(await c.storage.readRefreshToken(), 'refresh-b');
+      expect(c.expirations, isEmpty);
+    });
   });
 
   group('Tradução de erros', () {

@@ -15,13 +15,13 @@ import 'package:caresync/features/auth/presentation/login_screen.dart';
 import 'package:caresync/features/configuracoes/presentation/configuracoes_screen.dart';
 import 'package:caresync/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:caresync/features/dashboard/state/dashboard_providers.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 import 'package:caresync/main.dart';
 
 import '../../../helpers/fake_notification_gateway.dart';
 
 import '../../../helpers/fake_session.dart';
+import '../../../helpers/pacientes_mock.dart';
 
 final _today = DateTime(2026, 11, 30);
 

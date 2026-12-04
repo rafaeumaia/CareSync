@@ -2,6 +2,8 @@ import 'package:caresync/core/api/api_exception.dart';
 import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/domain/paciente.dart';
 
+import 'pacientes_mock.dart';
+
 /// Pessoas de demonstração do protótipo (`PerfilScreen.tsx`), com os ids que
 /// os repositórios em memória das outras features ainda usam.
 final demoMaria = Paciente(

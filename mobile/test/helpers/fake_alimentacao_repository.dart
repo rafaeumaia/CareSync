@@ -3,7 +3,8 @@ import 'package:caresync/features/alimentacao/data/alimentacao_repository.dart';
 import 'package:caresync/features/alimentacao/domain/alimentacao_hoje.dart';
 import 'package:caresync/features/alimentacao/domain/hidratacao.dart';
 import 'package:caresync/features/alimentacao/domain/refeicao.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
+
+import 'pacientes_mock.dart';
 
 /// Dados de Alimentação de uma pessoa cuidada no [FakeAlimentacaoRepository].
 class FakeNutricao {

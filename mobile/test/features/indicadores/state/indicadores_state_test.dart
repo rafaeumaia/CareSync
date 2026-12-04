@@ -7,12 +7,12 @@ import 'package:caresync/core/api/api_exception.dart';
 import 'package:caresync/core/session/current_user.dart';
 import 'package:caresync/features/indicadores/domain/indicador.dart';
 import 'package:caresync/features/indicadores/state/indicadores_providers.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 
 import '../../../helpers/fake_indicadores_repository.dart';
 import '../../../helpers/fake_paciente_repository.dart';
 import '../../../helpers/fake_session.dart';
+import '../../../helpers/pacientes_mock.dart';
 
 const _maria = PacientesMock.mariaId;
 const _jose = PacientesMock.joseId;
@@ -27,6 +27,9 @@ Future<(ProviderContainer, FakeIndicadoresRepository)> _setup({
   final c = ProviderContainer(
     overrides: [
       currentDateProvider.overrideWithValue(_today),
+      // 10:00 de 22/10 em São Paulo (fuso das pessoas de demonstração),
+      // como instante UTC: não depende do fuso da máquina dos testes.
+      clockProvider.overrideWithValue(() => DateTime.utc(2026, 10, 22, 13)),
       ...signedInWith(indicadores: repo, pacientes: pacientes),
     ],
   );

@@ -1,7 +1,12 @@
 from django.utils import timezone
 from rest_framework import serializers
 
-from apps.core.serializers import AuthorSerializer, DateRangeFilterSerializer, HhMmTimeField
+from apps.core.serializers import (
+    AuthorSerializer,
+    DateRangeFilterSerializer,
+    HhMmTimeField,
+    LocalDayField,
+)
 
 from .models import FoodRecord, HydrationRecord, MealPlanItem
 
@@ -140,7 +145,7 @@ class HydrationRecordSerializer(serializers.ModelSerializer):
 
 
 class DayFilterSerializer(DateRangeFilterSerializer):
-    date = serializers.DateField(required=False, help_text="Um dia específico (AAAA-MM-DD).")
+    date = LocalDayField(required=False, help_text="Um dia específico (AAAA-MM-DD).")
 
 
 class ActiveFilterSerializer(serializers.Serializer):

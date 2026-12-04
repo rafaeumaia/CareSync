@@ -13,7 +13,6 @@ import 'package:caresync/core/storage/active_care_recipient_store.dart';
 import 'package:caresync/core/theme/app_theme.dart';
 import 'package:caresync/core/widgets/app_button.dart';
 import 'package:caresync/core/widgets/app_text_field.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/domain/paciente.dart';
 import 'package:caresync/features/pacientes/presentation/widgets/paciente_selector.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
@@ -21,6 +20,7 @@ import 'package:caresync/features/perfil/presentation/perfil_screen.dart';
 
 import '../../../helpers/fake_paciente_repository.dart';
 import '../../../helpers/fake_session.dart';
+import '../../../helpers/pacientes_mock.dart';
 
 final _today = DateTime(2026, 11, 30);
 

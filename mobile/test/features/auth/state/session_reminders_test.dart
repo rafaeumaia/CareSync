@@ -15,12 +15,12 @@ import 'package:caresync/features/auth/state/auth_providers.dart';
 import 'package:caresync/features/medicacoes/data/medicacao_repository.dart';
 import 'package:caresync/features/medicacoes/domain/medicacao.dart';
 import 'package:caresync/features/medicacoes/state/medicacoes_providers.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 
 import '../../../helpers/fake_auth_repository.dart';
 import '../../../helpers/fake_http.dart';
 import '../../../helpers/fake_notification_gateway.dart';
 import '../../../helpers/fake_session.dart';
+import '../../../helpers/pacientes_mock.dart';
 
 const _ana = CurrentUser(
   id: 'conta-ana',

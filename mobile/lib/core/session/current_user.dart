@@ -60,8 +60,8 @@ final currentUserProvider = Provider<CurrentUser>((ref) {
   return state is Authenticated ? state.user : CurrentUser.signedOut;
 });
 
-/// Id da conta logada (`null` sem sessão). Os dados guardados em memória
-/// (pessoas cuidadas e as features ainda não ligadas à API) dependem dele:
+/// Id da conta logada (`null` sem sessão). Os dados da API guardados em
+/// memória (pessoas cuidadas, listas de cada feature) dependem dele:
 /// trocar de conta descarta tudo o que era da conta anterior.
 final sessionAccountIdProvider = Provider<String?>((ref) {
   final state = ref.watch(authControllerProvider);

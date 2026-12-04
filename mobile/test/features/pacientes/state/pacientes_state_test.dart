@@ -7,13 +7,13 @@ import 'package:caresync/core/api/api_exception.dart';
 import 'package:caresync/core/session/current_user.dart';
 import 'package:caresync/core/storage/active_care_recipient_store.dart';
 import 'package:caresync/features/auth/state/auth_providers.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/domain/paciente.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 
 import '../../../helpers/fake_auth_repository.dart';
 import '../../../helpers/fake_paciente_repository.dart';
 import '../../../helpers/fake_session.dart';
+import '../../../helpers/pacientes_mock.dart';
 
 const _maria = PacientesMock.mariaId;
 const _jose = PacientesMock.joseId;
@@ -170,6 +170,51 @@ void main() {
       ]);
       c.read(pacienteAtivoIdProvider.notifier).select(nova.id);
       expect(c.read(pacienteAtivoProvider)!.name, 'Helena');
+    });
+
+    test('cadastro que termina depois do fim da sessão não entra na lista '
+        'da sessão seguinte', () async {
+      final gate = Completer<void>();
+      final repository = FakePacienteRepository.demo()
+        ..onCreate = () => gate.future;
+      final c = await _container(repository: repository);
+      final pending = c
+          .read(pacientesProvider.notifier)
+          .add(PacienteDraft(name: 'Helena', birthDate: DateTime(1950, 5, 1)));
+      await c.read(authControllerProvider.notifier).logout();
+      expect(await c.read(pacientesProvider.future), isEmpty);
+
+      gate.complete();
+      await pending;
+      expect(c.read(pacientesProvider).value, isEmpty);
+    });
+
+    test('contato salvo depois do fim da sessão não entra na lista', () async {
+      final gate = Completer<void>();
+      final repository = FakePacienteRepository.demo()
+        ..onContactWrite = () => gate.future;
+      final c = await _container(repository: repository);
+      final contatos = contatosEmergenciaProvider(_maria);
+      final sub = c.listen(contatos, (_, _) {});
+      addTearDown(sub.close);
+      final before = await c.read(contatos.future);
+      final pending = c
+          .read(contatos.notifier)
+          .add(
+            const ContatoEmergenciaDraft(
+              name: 'Novo',
+              relationship: 'Filho',
+              phone: '11987654321',
+            ),
+          );
+      await c.read(authControllerProvider.notifier).logout();
+      gate.complete();
+      await pending;
+      expect(
+        c.read(contatos).value?.map((x) => x.name),
+        isNot(contains('Novo')),
+      );
+      expect(before, isNotEmpty);
     });
 
     test('cadastro com erro não muda a lista', () async {

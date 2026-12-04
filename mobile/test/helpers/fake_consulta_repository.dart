@@ -1,9 +1,10 @@
 import 'package:caresync/core/api/api_exception.dart';
 import 'package:caresync/features/consultas/data/consulta_repository.dart';
 import 'package:caresync/features/consultas/domain/consulta.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/domain/paciente.dart'
     show formatApiDate;
+
+import 'pacientes_mock.dart';
 
 /// Consultas do protótipo (`ConsultasScreen.tsx`) para a Maria.
 final demoConsultasMaria = [

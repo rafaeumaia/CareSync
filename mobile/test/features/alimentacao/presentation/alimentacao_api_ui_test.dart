@@ -13,12 +13,12 @@ import 'package:caresync/core/theme/app_theme.dart';
 import 'package:caresync/features/alimentacao/presentation/alimentacao_screen.dart';
 import 'package:caresync/features/alimentacao/presentation/widgets/alimentacao_cards.dart';
 import 'package:caresync/features/alimentacao/state/alimentacao_providers.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 
 import '../../../helpers/fake_alimentacao_repository.dart';
 import '../../../helpers/fake_paciente_repository.dart';
 import '../../../helpers/fake_session.dart';
+import '../../../helpers/pacientes_mock.dart';
 
 final _today = DateTime(2026, 10, 22);
 const _maria = PacientesMock.mariaId;

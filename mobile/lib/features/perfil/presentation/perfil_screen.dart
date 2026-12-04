@@ -77,7 +77,8 @@ class _PerfilScreenState extends ConsumerState<PerfilScreen> {
     try {
       opened = await ref.read(phoneDialerProvider).dial(contato.phoneDigits);
     } catch (error) {
-      debugPrint('Falha ao abrir o discador: $error');
+      // Só o tipo: a mensagem pode trazer o número do contato.
+      debugPrint('Falha ao abrir o discador (${error.runtimeType}).');
     }
     if (!opened && mounted) {
       showAppErrorToast(context, 'Não foi possível abrir o discador.');

@@ -1,7 +1,8 @@
 import 'package:caresync/core/api/api_exception.dart';
 import 'package:caresync/features/medicacoes/data/medicacao_repository.dart';
 import 'package:caresync/features/medicacoes/domain/medicacao.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
+
+import 'pacientes_mock.dart';
 
 /// Medicamentos de demonstração da Maria (os do protótipo, com horários).
 const demoMedicacoesMaria = [

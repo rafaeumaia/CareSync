@@ -11,11 +11,11 @@ import 'package:caresync/core/theme/app_theme.dart';
 import 'package:caresync/core/widgets/app_badge.dart';
 import 'package:caresync/features/consultas/presentation/consultas_screen.dart';
 import 'package:caresync/features/consultas/presentation/widgets/consulta_cards.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 
 import '../../../helpers/fake_consulta_repository.dart';
 import '../../../helpers/fake_session.dart';
+import '../../../helpers/pacientes_mock.dart';
 
 Future<void> _pumpConsultas(
   WidgetTester tester, {

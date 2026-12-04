@@ -30,6 +30,25 @@ class HhMmTimeField(serializers.TimeField):
         return super().to_internal_value(value)
 
 
+class LocalDayField(serializers.DateField):
+    """Dia local de filtros e períodos (`AAAA-MM-DD`).
+
+    Limite técnico, não de domínio: o dia vira um intervalo de instantes no
+    fuso da pessoa (00:00 até 00:00 do dia seguinte), e nos extremos do
+    calendário (01/01/0001 e 31/12/9999) essa conta sai do intervalo de
+    datas do Python (erro 500). Fora de 02/01/0001 a 30/12/9999 → 400.
+    """
+
+    MIN = datetime.date.min + datetime.timedelta(days=1)
+    MAX = datetime.date.max - datetime.timedelta(days=1)
+
+    def to_internal_value(self, value):
+        day = super().to_internal_value(value)
+        if not self.MIN <= day <= self.MAX:
+            raise serializers.ValidationError("Data fora do intervalo suportado.")
+        return day
+
+
 class DateRangeFilterSerializer(serializers.Serializer):
     """Filtro de período da query string: `?from=AAAA-MM-DD&to=AAAA-MM-DD`.
 
@@ -37,8 +56,8 @@ class DateRangeFilterSerializer(serializers.Serializer):
     """
 
     # `from` é palavra reservada em Python; o campo é renomeado em `get_fields`.
-    from_ = serializers.DateField(required=False, help_text="Data inicial (AAAA-MM-DD), inclusiva.")
-    to = serializers.DateField(required=False, help_text="Data final (AAAA-MM-DD), inclusiva.")
+    from_ = LocalDayField(required=False, help_text="Data inicial (AAAA-MM-DD), inclusiva.")
+    to = LocalDayField(required=False, help_text="Data final (AAAA-MM-DD), inclusiva.")
 
     def get_fields(self):
         fields = super().get_fields()

@@ -21,7 +21,6 @@ import 'package:caresync/core/widgets/app_button.dart';
 import 'package:caresync/core/widgets/app_checkbox.dart';
 import 'package:caresync/core/widgets/app_segmented_tabs.dart';
 import 'package:caresync/core/widgets/bottom_nav_shell.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 import 'package:caresync/features/relatorios/data/reports_repository.dart';
 import 'package:caresync/features/relatorios/domain/health_report.dart';
@@ -40,6 +39,7 @@ import '../../../helpers/fake_paciente_repository.dart';
 import '../../../helpers/fake_pdf.dart';
 import '../../../helpers/fake_reports_repository.dart';
 import '../../../helpers/fake_session.dart';
+import '../../../helpers/pacientes_mock.dart';
 
 const _maria = PacientesMock.mariaId;
 const _jose = PacientesMock.joseId;
@@ -69,6 +69,8 @@ Future<(FakePdfExporter, FakeReportsRepository)> _pump(
         pdfPageViewBuilderProvider.overrideWithValue(fakePdfPageView),
         clockProvider.overrideWithValue(() => _now),
         currentDateProvider.overrideWithValue(_today),
+        // Dia da pessoa fixo: o relógio destes testes é local.
+        pacienteHojeProvider.overrideWithValue(_today),
       ],
       child: MaterialApp.router(
         theme: theme ?? AppTheme.light,

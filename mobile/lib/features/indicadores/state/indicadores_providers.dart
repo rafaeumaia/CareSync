@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_exception.dart';
 import '../../../core/api/api_providers.dart';
-import '../../../core/session/current_user.dart';
 import '../../pacientes/state/pacientes_providers.dart';
 import '../data/indicadores_repository.dart';
 import '../domain/indicador.dart';
@@ -61,7 +60,8 @@ class IndicadoresNotifier extends AsyncNotifier<List<IndicatorRecord>> {
   @override
   Future<List<IndicatorRecord>> build() {
     final pacienteId = ref.watch(pacienteAtivoIdProvider);
-    final today = ref.watch(currentDateProvider);
+    // Dia da pessoa cuidada (fuso dela), não o do aparelho.
+    final today = ref.watch(pacienteHojeProvider);
     _pacienteId = pacienteId;
     _today = today;
     if (pacienteId == null) return Future.value(const []);

@@ -114,8 +114,9 @@ class MedicacaoReminderScheduler {
   Future<void> _guard(Future<void> Function() action) async {
     try {
       await action();
-    } catch (error, stack) {
-      debugPrint('Lembretes de medicação: $error\n$stack');
+    } catch (error) {
+      // Só o tipo: a mensagem do plugin pode trazer o texto do lembrete.
+      debugPrint('Lembretes de medicação: falha (${error.runtimeType}).');
     }
   }
 }

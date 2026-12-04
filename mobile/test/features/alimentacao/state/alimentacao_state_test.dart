@@ -9,12 +9,12 @@ import 'package:caresync/features/alimentacao/domain/alimentacao_hoje.dart';
 import 'package:caresync/features/alimentacao/domain/planejamento_semanal.dart';
 import 'package:caresync/features/alimentacao/domain/refeicao.dart';
 import 'package:caresync/features/alimentacao/state/alimentacao_providers.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 
 import '../../../helpers/fake_alimentacao_repository.dart';
 import '../../../helpers/fake_paciente_repository.dart';
 import '../../../helpers/fake_session.dart';
+import '../../../helpers/pacientes_mock.dart';
 
 const _maria = PacientesMock.mariaId;
 const _jose = PacientesMock.joseId;

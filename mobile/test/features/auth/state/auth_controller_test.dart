@@ -11,11 +11,11 @@ import 'package:caresync/features/auth/domain/auth_state.dart';
 import 'package:caresync/features/auth/state/auth_providers.dart';
 import 'package:caresync/features/consultas/domain/consulta.dart';
 import 'package:caresync/features/consultas/state/consultas_providers.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 
 import '../../../helpers/fake_auth_repository.dart';
 import '../../../helpers/fake_session.dart';
+import '../../../helpers/pacientes_mock.dart';
 
 const _ana = CurrentUser(
   id: 'conta-ana',

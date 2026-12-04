@@ -22,3 +22,14 @@ tz.Location? timeZoneLocation(String? name) {
     return null;
   }
 }
+
+/// O dia (só a data, sem horário) do instante [instant] no fuso IANA
+/// [timeZone], pelas regras da base `timezone` (horário de verão incluído;
+/// nunca um deslocamento fixo). `null` se o fuso for vazio ou desconhecido:
+/// quem chama decide o fallback.
+DateTime? localDayIn(String? timeZone, DateTime instant) {
+  final location = timeZoneLocation(timeZone);
+  if (location == null) return null;
+  final local = tz.TZDateTime.from(instant, location);
+  return DateTime(local.year, local.month, local.day);
+}

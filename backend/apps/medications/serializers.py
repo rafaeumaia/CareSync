@@ -1,6 +1,11 @@
 from rest_framework import serializers
 
-from apps.core.serializers import AuthorSerializer, DateRangeFilterSerializer, HhMmTimeField
+from apps.core.serializers import (
+    AuthorSerializer,
+    DateRangeFilterSerializer,
+    HhMmTimeField,
+    LocalDayField,
+)
 
 from .models import (
     Medication,
@@ -189,7 +194,7 @@ class MedicationIntakeCreateSerializer(serializers.Serializer):
 
 
 class MedicationIntakeFilterSerializer(DateRangeFilterSerializer):
-    date = serializers.DateField(required=False, help_text="Um dia específico (AAAA-MM-DD).")
+    date = LocalDayField(required=False, help_text="Um dia específico (AAAA-MM-DD).")
 
 
 class MeMedicationRecipientSerializer(serializers.Serializer):

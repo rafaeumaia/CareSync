@@ -1,7 +1,8 @@
 import 'package:caresync/core/api/api_exception.dart';
 import 'package:caresync/features/dashboard/data/dashboard_repository.dart';
 import 'package:caresync/features/dashboard/domain/dashboard_summary.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
+
+import 'pacientes_mock.dart';
 
 /// Resposta de `care-recipients/{uuid}/today/`, com o formato exato da API.
 Map<String, dynamic> dashboardJson({

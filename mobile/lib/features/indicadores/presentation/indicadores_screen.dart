@@ -87,7 +87,7 @@ class _IndicadoresScreenState extends ConsumerState<IndicadoresScreen> {
             HealthReportRequest(
               period: ReportPeriod.lastDays(
                 _period.days,
-                ref.read(currentDateProvider),
+                ref.read(pacienteHojeProvider),
               ),
               secoes: SecaoRelatorio.values.toSet(),
             ),

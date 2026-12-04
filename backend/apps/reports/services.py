@@ -221,5 +221,10 @@ def generate_report(care_recipient, start, end, sections, *, user):
         sha256=hashlib.sha256(content).hexdigest(),
     )
     report.file.save("relatorio.pdf", ContentFile(content), save=False)
-    report.save()
+    try:
+        report.save()
+    except Exception:
+        # Sem registro no banco, o arquivo ficaria órfão no storage.
+        report.file.delete(save=False)
+        raise
     return report

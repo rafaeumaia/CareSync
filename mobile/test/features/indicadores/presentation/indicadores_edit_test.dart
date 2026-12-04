@@ -12,10 +12,10 @@ import 'package:caresync/features/indicadores/domain/indicador.dart';
 import 'package:caresync/features/indicadores/presentation/indicadores_screen.dart';
 import 'package:caresync/features/indicadores/presentation/widgets/indicator_card.dart';
 import 'package:caresync/features/indicadores/state/indicadores_providers.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 
 import '../../../helpers/fake_session.dart';
+import '../../../helpers/pacientes_mock.dart';
 
 /// Quinta-feira, 22/10/2026, 10:00. Medições de exemplo da Maria (ids):
 /// pressão 1–7 (7 = hoje, 126/80), glicemia 8–14 (14 = hoje, 109),
@@ -37,6 +37,8 @@ Future<ProviderContainer> _pump(
       overrides: [
         ...signedIn(),
         currentDateProvider.overrideWithValue(_today),
+        // Dia da pessoa fixo: o relógio destes testes é local.
+        pacienteHojeProvider.overrideWithValue(_today),
         clockProvider.overrideWithValue(() => _now),
       ],
       child: MaterialApp.router(

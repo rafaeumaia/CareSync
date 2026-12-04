@@ -22,7 +22,6 @@ import 'package:caresync/features/medicacoes/domain/medicacao.dart';
 import 'package:caresync/features/medicacoes/presentation/medicacoes_screen.dart';
 import 'package:caresync/features/medicacoes/presentation/widgets/medicacao_cards.dart';
 import 'package:caresync/features/medicacoes/state/medicacoes_providers.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 import 'package:caresync/main.dart';
 
@@ -30,6 +29,7 @@ import '../../../helpers/fake_medicacao_repository.dart';
 import '../../../helpers/fake_notification_gateway.dart';
 import '../../../helpers/fake_paciente_repository.dart';
 import '../../../helpers/fake_session.dart';
+import '../../../helpers/pacientes_mock.dart';
 
 /// Terça-feira.
 final _today = DateTime(2026, 10, 20);

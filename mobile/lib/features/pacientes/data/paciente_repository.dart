@@ -106,13 +106,3 @@ class ApiPacienteRepository implements PacienteRepository {
   Future<void> deleteContact(String pacienteId, int contactId) =>
       _client.delete('${_contacts(pacienteId)}$contactId/');
 }
-
-/// Ids das pessoas de demonstração do protótipo (Maria e José). Os
-/// repositórios em memória das outras features (Consultas, Medicamentos,
-/// Indicadores, Alimentação e Início) ainda guardam os dados iniciais do
-/// protótipo sob estes ids; as pessoas reais (UUIDs da API) começam sem
-/// dados nessas features até cada uma ser conectada à API.
-abstract final class PacientesMock {
-  static const mariaId = 'paciente-maria';
-  static const joseId = 'paciente-jose';
-}

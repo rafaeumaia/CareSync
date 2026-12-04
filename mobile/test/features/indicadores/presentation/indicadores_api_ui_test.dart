@@ -16,12 +16,12 @@ import 'package:caresync/features/indicadores/domain/indicador.dart';
 import 'package:caresync/features/indicadores/presentation/indicadores_screen.dart';
 import 'package:caresync/features/indicadores/presentation/widgets/indicator_card.dart';
 import 'package:caresync/features/indicadores/state/indicadores_providers.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 
 import '../../../helpers/fake_indicadores_repository.dart';
 import '../../../helpers/fake_paciente_repository.dart';
 import '../../../helpers/fake_session.dart';
+import '../../../helpers/pacientes_mock.dart';
 
 /// Quinta-feira, 22/10/2026, 10:00.
 final _today = DateTime(2026, 10, 22);
@@ -44,6 +44,8 @@ Future<FakeIndicadoresRepository> _pump(
       overrides: [
         ...signedInWith(indicadores: indicadores, pacientes: pacientes),
         currentDateProvider.overrideWithValue(_today),
+        // Dia da pessoa fixo: o relógio destes testes é local.
+        pacienteHojeProvider.overrideWithValue(_today),
         clockProvider.overrideWithValue(() => _now),
       ],
       child: MaterialApp.router(

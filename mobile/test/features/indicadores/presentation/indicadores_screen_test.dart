@@ -24,7 +24,6 @@ import 'package:caresync/features/indicadores/presentation/widgets/health_line_c
 import 'package:caresync/features/indicadores/presentation/widgets/indicator_card.dart';
 import 'package:caresync/features/indicadores/presentation/widgets/indicator_chart_card.dart';
 import 'package:caresync/features/indicadores/state/indicadores_providers.dart';
-import 'package:caresync/features/pacientes/data/paciente_repository.dart';
 import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 import 'package:caresync/main.dart';
 
@@ -33,6 +32,7 @@ import '../../../helpers/fake_pdf.dart';
 import '../../../helpers/fake_reports_repository.dart';
 
 import '../../../helpers/fake_session.dart';
+import '../../../helpers/pacientes_mock.dart';
 
 /// Quinta-feira, 22/10/2026, 10:00.
 final _today = DateTime(2026, 10, 22);
@@ -62,6 +62,8 @@ Future<ProviderContainer> _pumpIndicadores(
           reports: reports,
         ),
         currentDateProvider.overrideWithValue(_today),
+        // Dia da pessoa fixo: o relógio destes testes é local.
+        pacienteHojeProvider.overrideWithValue(_today),
         clockProvider.overrideWithValue(() => _now),
         pdfFileExporterProvider.overrideWithValue(
           exporter ?? FakePdfExporter(),

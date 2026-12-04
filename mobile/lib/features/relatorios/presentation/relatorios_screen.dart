@@ -57,7 +57,8 @@ class _RelatoriosScreenState extends ConsumerState<RelatoriosScreen> {
     }
     final relatorio = await showGerarRelatorioDialog(
       context: context,
-      today: ref.read(currentDateProvider),
+      // Dia da pessoa cuidada (fuso dela), não o do aparelho.
+      today: ref.read(pacienteHojeProvider),
       // Sempre na pessoa em que o diálogo foi aberto.
       onGenerate: (request) =>
           ref.read(relatoriosProvider.notifier).gerar(pacienteId, request),
