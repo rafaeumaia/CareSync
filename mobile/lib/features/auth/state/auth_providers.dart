@@ -49,7 +49,14 @@ class AuthController extends Notifier<AuthState> {
   Future<void> _restore() async {
     try {
       final user = await _repository.restoreSession();
-      state = user == null ? const Unauthenticated() : Authenticated(user);
+      if (user == null) {
+        // Sem sessão salva válida (nunca entrou, ou tokens recusados/
+        // apagados): nada de uma sessão anterior fica no aparelho.
+        await _clearLocalSession(null);
+        if (state is AuthRestoring) state = const Unauthenticated();
+        return;
+      }
+      state = Authenticated(user);
     } on ApiException {
       // Sem conexão ao abrir: volta ao login, mas os tokens continuam
       // salvos (a próxima abertura com rede restaura a sessão).
@@ -65,26 +72,48 @@ class AuthController extends Notifier<AuthState> {
   /// mensagem); com sucesso, o roteador leva ao Início.
   Future<void> login({required String email, required String password}) async {
     final user = await _repository.login(email: email, password: password);
+    // Um login novo nunca herda lembretes de uma sessão anterior neste
+    // aparelho (ex.: outra conta que ficou salva sem conexão ao abrir): a
+    // conta que entrou sincroniza os dela logo em seguida.
+    await runLogoutCleanups(ref.read(logoutCleanupsProvider));
     state = Authenticated(user);
   }
 
-  /// Sai: primeiro apaga do aparelho o que é local da conta (ex.: todos os
-  /// lembretes de medicação, [logoutCleanupsProvider]) — mesmo sem rede —,
-  /// depois encerra no servidor quando possível e sempre limpa a sessão
-  /// local, inclusive a pessoa cuidada escolhida no aparelho. Os dados em
-  /// memória da conta são descartados com ela ([sessionAccountIdProvider]).
+  String? get _accountId => switch (state) {
+    Authenticated(:final user) => user.id,
+    _ => null,
+  };
+
+  /// Sai: primeiro apaga do aparelho o que é local da conta
+  /// ([_clearLocalSession]) — mesmo sem rede —, depois encerra no servidor
+  /// quando possível e sempre limpa a sessão local. Os dados em memória da
+  /// conta são descartados com ela ([sessionAccountIdProvider]).
   Future<void> logout() async {
-    final accountId = switch (state) {
-      Authenticated(:final user) => user.id,
-      _ => null,
-    };
-    await runLogoutCleanups(ref.read(logoutCleanupsProvider));
+    await _clearLocalSession(_accountId);
     try {
       await _repository.logout();
     } finally {
-      if (accountId != null) await _clearActiveCareRecipient(accountId);
       state = const Unauthenticated();
     }
+  }
+
+  /// A API recusou a renovação da sessão (os tokens já foram apagados pelo
+  /// interceptor): volta ao login na hora e faz a mesma limpeza local do
+  /// logout, sem nenhuma chamada de rede.
+  Future<void> sessionExpired() async {
+    final accountId = _accountId;
+    if (state is! Unauthenticated) state = const Unauthenticated();
+    await _clearLocalSession(accountId);
+  }
+
+  /// Ponto único de limpeza local ao encerrar a sessão (logout, sessão
+  /// expirada, sessão salva inválida): as limpezas das features
+  /// ([logoutCleanupsProvider], ex.: todos os lembretes de medicação) e a
+  /// pessoa cuidada escolhida pela conta [accountId] neste aparelho.
+  /// Nenhuma falha aqui impede o fim da sessão.
+  Future<void> _clearLocalSession(String? accountId) async {
+    await runLogoutCleanups(ref.read(logoutCleanupsProvider));
+    if (accountId != null) await _clearActiveCareRecipient(accountId);
   }
 
   Future<void> _clearActiveCareRecipient(String accountId) async {
@@ -95,10 +124,5 @@ class AuthController extends Notifier<AuthState> {
         'Sessão: preferência local não apagada (${error.runtimeType}).',
       );
     }
-  }
-
-  /// A API recusou a renovação da sessão (os tokens já foram apagados).
-  void sessionExpired() {
-    if (state is! Unauthenticated) state = const Unauthenticated();
   }
 }

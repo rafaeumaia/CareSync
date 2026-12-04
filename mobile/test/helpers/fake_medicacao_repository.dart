@@ -64,9 +64,11 @@ class FakeMedicacaoRepository implements MedicacaoRepository {
   FakeMedicacaoRepository({
     Map<String, List<Medicacao>>? medicacoes,
     Map<String, String>? pessoas,
+    Map<String, String>? timezones,
     DateTime Function()? today,
   }) : _today = today ?? DateTime.now,
        _pessoas = {...?pessoas},
+       timezones = {...?timezones},
        _medicacoes = {
          for (final MapEntry(:key, :value) in (medicacoes ?? const {}).entries)
            key: [...value],
@@ -92,6 +94,9 @@ class FakeMedicacaoRepository implements MedicacaoRepository {
 
   final DateTime Function() _today;
   final Map<String, String> _pessoas;
+
+  /// Fuso de cada pessoa em `me/medications` (sem entrada: não informado).
+  final Map<String, String> timezones;
   final Map<String, List<Medicacao>> _medicacoes;
   final _intakes = <_Intake>[];
   var _nextId = 5000;
@@ -407,6 +412,7 @@ class FakeMedicacaoRepository implements MedicacaoRepository {
             MedicacaoDaConta(
               pacienteId: pacienteId,
               pacienteName: _pessoas[pacienteId] ?? '',
+              pacienteTimezone: timezones[pacienteId],
               medicacao: m,
             ),
     ];

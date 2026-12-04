@@ -4,8 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
-import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
+
+import 'time_zones.dart';
 
 /// Repetição de uma notificação agendada.
 enum NotificationRepeat {
@@ -33,8 +34,17 @@ class ScheduledNotification {
   final String title;
   final String body;
 
-  /// Primeiro disparo, no horário local do aparelho.
+  /// Primeiro disparo. Um `tz.TZDateTime` fixa o fuso do lembrete (ex.: o
+  /// da pessoa cuidada): o horário e o dia da semana se repetem naquele
+  /// fuso, com as regras de horário de verão dele, mesmo que o aparelho
+  /// esteja em outro. Um `DateTime` comum é o horário local do aparelho.
   final DateTime firstOccurrence;
+
+  /// Fuso IANA do lembrete (`null`: o do aparelho).
+  String? get timeZone => switch (firstOccurrence) {
+    final tz.TZDateTime t => t.location.name,
+    _ => null,
+  };
   final NotificationRepeat repeat;
   final String? payload;
 }
@@ -102,7 +112,7 @@ class FlutterLocalNotificationGateway implements LocalNotificationGateway {
   Future<void> _ensureInitialized() => _initialization ??= _initialize();
 
   Future<void> _initialize() async {
-    tz_data.initializeTimeZones();
+    ensureTimeZoneDatabase();
     try {
       final info = await FlutterTimezone.getLocalTimezone();
       tz.setLocalLocation(tz.getLocation(info.identifier));
@@ -150,14 +160,18 @@ class FlutterLocalNotificationGateway implements LocalNotificationGateway {
       title: notification.title,
       body: notification.body,
       payload: notification.payload,
-      scheduledDate: tz.TZDateTime(
-        tz.local,
-        first.year,
-        first.month,
-        first.day,
-        first.hour,
-        first.minute,
-      ),
+      // O plugin agenda e repete no fuso deste `TZDateTime` (Android:
+      // `java.time.ZoneId`; iOS: `NSCalendar` com `NSTimeZone`).
+      scheduledDate: first is tz.TZDateTime
+          ? first
+          : tz.TZDateTime(
+              tz.local,
+              first.year,
+              first.month,
+              first.day,
+              first.hour,
+              first.minute,
+            ),
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           notification.channel.id,

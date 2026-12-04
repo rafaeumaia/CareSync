@@ -45,8 +45,10 @@ class CareSyncApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(appRouterProvider);
     final themeMode = ref.watch(themeModeProvider);
-    // Lembretes de medicação conferidos com a API ao entrar em uma conta.
+    // Lembretes de medicação conferidos com a API ao entrar em uma conta,
+    // quando as pessoas cuidadas mudam e ao voltar ao primeiro plano.
     ref.watch(medicacaoReminderAutoSyncProvider);
+    ref.watch(medicacaoReminderLifecycleSyncProvider);
 
     return MaterialApp.router(
       title: 'CareSync',

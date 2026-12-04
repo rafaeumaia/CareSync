@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../../../core/api/api_exception.dart';
 import '../../../core/api/api_providers.dart';
@@ -26,26 +28,71 @@ final medicacaoReminderSchedulerProvider = Provider<MedicacaoReminderScheduler>(
 // Lembretes ---------------------------------------------------------------
 
 /// Sincroniza os lembretes locais com a API (`me/medications/`): os
-/// medicamentos ativos de todas as pessoas cuidadas da conta. Sem polling:
-/// roda ao entrar na conta, ao abrir Medicamentos e depois de cada
-/// alteração de medicamento.
+/// medicamentos ativos de todas as pessoas cuidadas (não arquivadas) da
+/// conta. Sem polling: ver [medicacaoReminderAutoSyncProvider] e
+/// [medicacaoReminderLifecycleSyncProvider] para quando roda.
 final medicacaoReminderSyncProvider = Provider<MedicacaoReminderSync>(
   MedicacaoReminderSync.new,
 );
 
+/// O fluxo único dos lembretes de medicação da conta:
+/// - [sync]: busca `me/medications/` e reconcilia (cria, atualiza, cancela
+///   obsoletos; nunca toca em outras features). Idempotente;
+/// - [endSession]: cancela todos ao encerrar a sessão (logout ou expiração),
+///   sem rede.
 class MedicacaoReminderSync {
   MedicacaoReminderSync(this._ref);
 
   final Ref _ref;
 
-  /// Sem sessão, não faz nada. Falha da API (ex.: sem conexão) mantém os
-  /// lembretes como estão; uma resposta que chega depois da troca de conta
-  /// é descartada.
-  Future<void> sync() async {
+  /// Sincronização em andamento (single-flight).
+  Future<void>? _running;
+
+  /// Pedida de novo enquanto uma rodava: roda mais uma vez ao terminar
+  /// (pode ter havido uma alteração depois da busca em andamento).
+  var _again = false;
+
+  /// Muda a cada sessão encerrada: um resultado buscado antes disso nunca
+  /// é agendado depois.
+  var _generation = 0;
+
+  /// Última sincronização concluída com resposta da API.
+  DateTime? lastSuccess;
+
+  /// Pedidos simultâneos compartilham a mesma execução: uma única busca e
+  /// uma única reconciliação. Com [afterChange] (pedido logo depois de
+  /// alterar medicamentos ou pessoas), se uma busca já estava em andamento
+  /// ela pode ter saído antes da alteração: roda mais uma vez ao terminar.
+  ///
+  /// Sem sessão, não faz nada. Falha da API (sem conexão, timeout, sessão
+  /// expirada) mantém os lembretes atuais: só uma resposta válida pode
+  /// cancelar lembretes. Uma resposta que chega depois da troca ou do fim
+  /// da sessão é descartada.
+  Future<void> sync({bool afterChange = false}) {
+    if (_running case final running?) {
+      if (afterChange) _again = true;
+      return running;
+    }
+    return _running = _loop().whenComplete(() => _running = null);
+  }
+
+  Future<void> _loop() async {
+    do {
+      _again = false;
+      await _syncOnce();
+    } while (_again);
+  }
+
+  Future<void> _syncOnce() async {
     final accountId = _ref.read(sessionAccountIdProvider);
     if (accountId == null) return;
+    final generation = _generation;
+    bool isCurrent() =>
+        _generation == generation &&
+        _ref.read(sessionAccountIdProvider) == accountId;
     final repository = _ref.read(medicacaoRepositoryProvider);
     final scheduler = _ref.read(medicacaoReminderSchedulerProvider);
+    final clock = _ref.read(clockProvider);
     final List<MedicacaoDaConta> medicacoes;
     try {
       medicacoes = await repository.listForAccount();
@@ -55,18 +102,70 @@ class MedicacaoReminderSync {
       );
       return;
     }
-    if (_ref.read(sessionAccountIdProvider) != accountId) return;
-    await scheduler.sync(medicacoes);
+    if (!isCurrent()) return;
+    lastSuccess = clock();
+    await scheduler.sync(medicacoes, isCurrent: isCurrent);
+  }
+
+  /// Fim da sessão (logout manual, sessão expirada, sessão salva inválida):
+  /// descarta sincronizações em andamento e cancela todos os lembretes de
+  /// medicação do aparelho, pelo `payload` (as outras features ficam). Não
+  /// usa a rede.
+  Future<void> endSession() {
+    _generation++;
+    _again = false;
+    lastSuccess = null;
+    return _ref.read(medicacaoReminderSchedulerProvider).cancelAll();
   }
 }
 
-/// Sincroniza os lembretes ao entrar na conta (login ou sessão restaurada)
-/// e a cada troca de conta. Observado pelo app.
+/// Sincroniza os lembretes ao entrar na conta (login ou sessão restaurada),
+/// a cada troca de conta e quando as pessoas cuidadas da conta mudam de um
+/// jeito que afeta os lembretes (pessoa arquivada ou nova, fuso alterado).
+/// Observado pelo app.
 final medicacaoReminderAutoSyncProvider = Provider<void>((ref) {
   if (ref.watch(sessionAccountIdProvider) == null) return;
   final sync = ref.read(medicacaoReminderSyncProvider);
   unawaited(Future(sync.sync));
+
+  Set<String>? pessoas;
+  ref.listen(pacientesProvider, (_, next) {
+    if (next.isLoading || !next.hasValue) return;
+    final current = {
+      for (final p in next.requireValue) '${p.id} ${p.timezone}',
+    };
+    final changed = pessoas != null && !setEquals(pessoas, current);
+    pessoas = current;
+    if (changed) unawaited(sync.sync(afterChange: true));
+  }, fireImmediately: true);
 });
+
+/// Ao voltar ao primeiro plano, confere os lembretes com a API (outro
+/// cuidador pode ter alterado medicamentos em outro aparelho). Sem polling:
+/// só no retorno, e no máximo uma vez a cada [resumeInterval] desde a
+/// última sincronização bem-sucedida (o diálogo de permissão, por exemplo,
+/// também tira e devolve o app ao primeiro plano). Observado pelo app.
+final medicacaoReminderLifecycleSyncProvider = Provider<void>((ref) {
+  final listener = AppLifecycleListener(
+    onResume: () => unawaited(syncOnResume(ref.read)),
+  );
+  ref.onDispose(listener.dispose);
+});
+
+const resumeInterval = Duration(minutes: 5);
+
+/// Leitura de providers (`ref.read` ou `container.read`).
+typedef ProviderReader = T Function<T>(ProviderListenable<T> provider);
+
+/// O que o retorno ao primeiro plano faz (separado para testes).
+Future<void> syncOnResume(ProviderReader read) async {
+  if (read(sessionAccountIdProvider) == null) return;
+  final sync = read(medicacaoReminderSyncProvider);
+  final last = sync.lastSuccess;
+  final now = read(clockProvider)();
+  if (last != null && now.difference(last) < resumeInterval) return;
+  await sync.sync();
+}
 
 // Medicamentos da pessoa ativa ----------------------------------------------
 
@@ -236,7 +335,7 @@ class MedicacoesNotifier extends AsyncNotifier<MedicacoesView> {
       (view) => view.copyWith(medicacoes: [...view.medicacoes, created]),
     );
     unawaited(_confirmWithApi(pacienteId, repository));
-    unawaited(reminders.sync());
+    unawaited(reminders.sync(afterChange: true));
     return created;
   }
 
@@ -297,7 +396,7 @@ class MedicacoesNotifier extends AsyncNotifier<MedicacoesView> {
       }
     } finally {
       await _confirmWithApi(pacienteId, repository);
-      unawaited(reminders.sync());
+      unawaited(reminders.sync(afterChange: true));
     }
     return true;
   }
@@ -328,7 +427,7 @@ class MedicacoesNotifier extends AsyncNotifier<MedicacoesView> {
     removeLocally();
     await scheduler.cancelFor(medicacao);
     unawaited(_confirmWithApi(pacienteId, repository));
-    unawaited(reminders.sync());
+    unawaited(reminders.sync(afterChange: true));
   }
 
   /// Marca [dose] de [medicacao] como tomada (cria a tomada na API).

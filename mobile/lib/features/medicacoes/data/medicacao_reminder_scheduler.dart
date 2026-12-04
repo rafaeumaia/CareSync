@@ -24,14 +24,31 @@ class MedicacaoReminderScheduler {
   /// Sincronizações em sequência (nunca intercaladas).
   Future<void> _queue = Future.value();
 
-  Future<void> requestPermissions() => _guard(_gateway.requestPermissions);
+  var _permissionRequested = false;
+
+  /// Pede a permissão de notificações uma vez por execução do app (o
+  /// sistema também não repete o pedido depois de recusado). Recusar não
+  /// afeta os medicamentos: os lembretes só não aparecem.
+  Future<void> requestPermissions() {
+    if (_permissionRequested) return Future.value();
+    _permissionRequested = true;
+    return _guard(_gateway.requestPermissions);
+  }
 
   /// Deixa o aparelho com exatamente os lembretes de [medicacoes]: cancela
   /// lembretes de medicação que não correspondem a nenhum horário atual
   /// (horário removido, medicamento desativado, outra conta, versões
   /// anteriores do app) e (re)agenda os atuais, cada um com o id estável do
   /// horário — sincronizar de novo substitui, nunca duplica.
-  Future<void> sync(List<MedicacaoDaConta> medicacoes) => _enqueue(() async {
+  ///
+  /// [isCurrent] é conferido já na vez desta sincronização na fila: se a
+  /// sessão acabou enquanto ela esperava (ex.: logout com [cancelAll] já
+  /// enfileirado), nada é agendado.
+  Future<void> sync(
+    List<MedicacaoDaConta> medicacoes, {
+    bool Function()? isCurrent,
+  }) => _enqueue(() async {
+    if (isCurrent != null && !isCurrent()) return;
     final now = _clock();
     final reminders = {
       for (final item in medicacoes)

@@ -7,13 +7,16 @@ import '../../features/medicacoes/state/medicacoes_providers.dart';
 /// agendadas no aparelho). Não deve depender da API.
 typedef LogoutCleanup = Future<void> Function();
 
-/// O que precisa ser apagado do aparelho no logout, antes de encerrar a
-/// sessão. A autenticação só conhece esta lista; cada feature entra aqui
-/// com o seu próprio método de limpeza.
+/// O que precisa ser apagado do aparelho quando a sessão termina, por
+/// qualquer caminho: logout manual (com ou sem rede), sessão expirada
+/// (refresh recusado) ou sessão salva inválida ao abrir o app. A
+/// autenticação só conhece esta lista; cada feature entra aqui com o seu
+/// próprio método de limpeza (sem dependência de Auth nas features).
 final logoutCleanupsProvider = Provider<List<LogoutCleanup>>(
   (ref) => [
-    // Lembretes de medicação: todos, pelo prefixo, sem consultar a API.
-    ref.watch(medicacaoReminderSchedulerProvider).cancelAll,
+    // Lembretes de medicação: todos, pelo payload, sem consultar a API; e
+    // sincronizações em andamento descartadas.
+    ref.watch(medicacaoReminderSyncProvider).endSession,
   ],
 );
 
@@ -24,7 +27,7 @@ Future<void> runLogoutCleanups(List<LogoutCleanup> cleanups) async {
     try {
       await cleanup();
     } on Object catch (error) {
-      debugPrint('Logout: limpeza local falhou (${error.runtimeType}).');
+      debugPrint('Fim da sessão: limpeza local falhou (${error.runtimeType}).');
     }
   }
 }

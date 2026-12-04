@@ -230,6 +230,7 @@ class MedicacaoDaConta {
     required this.pacienteId,
     required this.pacienteName,
     required this.medicacao,
+    this.pacienteTimezone,
   });
 
   factory MedicacaoDaConta.fromJson(Map<String, dynamic> json) {
@@ -237,12 +238,17 @@ class MedicacaoDaConta {
     return MedicacaoDaConta(
       pacienteId: recipient['id'] as String,
       pacienteName: recipient['full_name'] as String? ?? '',
+      pacienteTimezone: recipient['timezone'] as String?,
       medicacao: Medicacao.fromJson(json),
     );
   }
 
   final String pacienteId;
   final String pacienteName;
+
+  /// Fuso IANA da pessoa (`care_recipient.timezone`): os horários dos
+  /// medicamentos são nesse fuso.
+  final String? pacienteTimezone;
   final Medicacao medicacao;
 }
 

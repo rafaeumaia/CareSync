@@ -7,6 +7,9 @@ class FakeNotificationGateway implements LocalNotificationGateway {
   final cancelled = <int>[];
   var permissionRequests = 0;
 
+  /// Quantas vezes [schedule] foi chamado (reagendar conta de novo).
+  var scheduleCalls = 0;
+
   /// Pendentes que não vieram de [schedule] (ex.: de outra execução).
   final extraPending = <PendingNotification>[];
 
@@ -14,8 +17,10 @@ class FakeNotificationGateway implements LocalNotificationGateway {
   Future<void> requestPermissions() async => permissionRequests++;
 
   @override
-  Future<void> schedule(ScheduledNotification notification) async =>
-      scheduled[notification.id] = notification;
+  Future<void> schedule(ScheduledNotification notification) async {
+    scheduleCalls++;
+    scheduled[notification.id] = notification;
+  }
 
   @override
   Future<void> cancel(int id) async {

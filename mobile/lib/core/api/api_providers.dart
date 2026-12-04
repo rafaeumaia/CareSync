@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/auth/state/auth_providers.dart';
@@ -14,7 +16,8 @@ final tokenStorageProvider = Provider<TokenStorage>(
 final apiClientProvider = Provider<ApiClient>(
   (ref) => ApiClient(
     tokenStorage: ref.watch(tokenStorageProvider),
+    // Mesma limpeza local do logout (lembretes, pessoa ativa), sem rede.
     onSessionExpired: () =>
-        ref.read(authControllerProvider.notifier).sessionExpired(),
+        unawaited(ref.read(authControllerProvider.notifier).sessionExpired()),
   ),
 );
