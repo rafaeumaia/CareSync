@@ -1,0 +1,4 @@
+# Scripts do Windows precisam de CRLF (cmd.exe / PowerShell 5.1), em qualquer
+# configuração de core.autocrlf de quem clonar o repositório.
+*.bat text eol=crlf
+*.ps1 text eol=crlf

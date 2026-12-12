@@ -27,8 +27,11 @@ Nos dois casos o `.env` usa `postgres://caresync:caresync@localhost:5432/caresyn
 .venv/Scripts/python manage.py createsuperuser   # opcional: acesso ao /admin/
 ```
 
-O cadastro exige uma versão vigente dos termos de uso: publique-a no admin
-(Textos legais → tipo "Termos de uso", marcado como vigente).
+O cadastro exige uma versão vigente dos termos de uso. Em desenvolvimento,
+`.venv/Scripts/python manage.py seed_dev_legal` publica Termos e Política de
+privacidade provisórios (só os que faltarem; recusa rodar sem DEBUG). Em
+produção, publique os textos definitivos no admin (Textos legais → marcado
+como vigente).
 
 ## Dia a dia
 

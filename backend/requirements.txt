@@ -1,0 +1,9 @@
+# Ponto de entrada único para o ambiente de DESENVOLVIMENTO do backend.
+#
+#   .venv\Scripts\python.exe -m pip install -r requirements.txt
+#
+# As versões ficam fixadas em `requirements/` (fonte de verdade):
+#   - requirements/base.txt: execução (Django, DRF, PostgreSQL, JWT, PDF...)
+#   - requirements/dev.txt:  base.txt + testes e lint (pytest, ruff, pypdf)
+# Em produção, instale apenas `requirements/base.txt`.
+-r requirements/dev.txt
