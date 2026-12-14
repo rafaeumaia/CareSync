@@ -1,7 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_exception.dart';
 import '../../../core/api/api_providers.dart';
+import '../../alimentacao/state/alimentacao_providers.dart';
+import '../../consultas/domain/consulta.dart' show ConsultaStatus;
+import '../../consultas/state/consultas_providers.dart';
+import '../../medicacoes/state/medicacoes_providers.dart';
 import '../../pacientes/state/pacientes_providers.dart';
 import '../data/dashboard_repository.dart';
 import '../domain/dashboard_summary.dart';
@@ -29,6 +35,11 @@ const pessoaIndisponivelMessage =
 
 Duration? _semRepeticao(int retryCount, Object error) => null;
 
+/// A tarefa mudou no servidor antes (ex.: medicamento desativado ou
+/// consulta excluída por outro cuidador): o resumo foi atualizado.
+const tarefaIndisponivelMessage =
+    'Esta tarefa não está mais disponível. O resumo foi atualizado.';
+
 class DashboardNotifier extends AsyncNotifier<DashboardSummary?> {
   /// Pessoa destes dados (fixa: trocar a pessoa recria o notifier).
   String? _pacienteId;
@@ -54,8 +65,120 @@ class DashboardNotifier extends AsyncNotifier<DashboardSummary?> {
     }
   }
 
+  /// Tarefas com alteração em andamento ([DashboardTask.key]): toques
+  /// repetidos não geram pedidos duplicados.
+  final _pendingTasks = <String>{};
+
   /// Busca de novo com indicador de carregamento (ex.: "Tentar novamente").
   void reload() => ref.invalidateSelf();
+
+  /// Marca [task] como feita, ou desfaz (se já estava feita), pelo mesmo
+  /// endpoint da tela da área (não há um sistema de tarefas à parte):
+  /// - dose: cria ou apaga a tomada (como em Medicamentos);
+  /// - refeição planejada: cria ou apaga o registro de hoje (como em
+  ///   Alimentação);
+  /// - consulta: situação "realizada" ou de volta a "agendada" (como em
+  ///   Consultas; cancelar continua só em Consultas).
+  ///
+  /// O card muda na hora e o resumo é confirmado com a API em seguida; as
+  /// telas das áreas buscam de novo ao serem abertas. Devolve `false` se a
+  /// tarefa já está sendo alterada. Com erro, nada muda e o erro é
+  /// repassado (404: o resumo é buscado de novo).
+  Future<bool> alternarTarefa(DashboardTask task) async {
+    final pacienteId = _pacienteId;
+    if (pacienteId == null || !_isCurrent(pacienteId)) return false;
+    if (!_pendingTasks.add(task.key)) return false;
+    try {
+      final DashboardSummary Function(DashboardSummary) change;
+      try {
+        change = await _persistir(pacienteId, task);
+      } on NotFoundException {
+        unawaited(refresh());
+        rethrow;
+      }
+      final current = state.value;
+      if (_isCurrent(pacienteId) && current != null) {
+        _version++;
+        state = AsyncData(change(current));
+      }
+      _avisarOutrasTelas(task.type);
+      unawaited(refresh());
+      return true;
+    } finally {
+      _pendingTasks.remove(task.key);
+    }
+  }
+
+  Future<DashboardSummary Function(DashboardSummary)> _persistir(
+    String pacienteId,
+    DashboardTask task,
+  ) async {
+    switch (task.type) {
+      case DashboardTaskType.medication:
+        final dose = task.dose!;
+        final repository = ref.read(medicacaoRepositoryProvider);
+        if (dose.taken) {
+          await repository.undoTaken(
+            pacienteId,
+            dose.medicationId,
+            dose.intakeId!,
+          );
+          return (DashboardSummary s) => s.withDose(dose);
+        }
+        final intake = await repository.markTaken(
+          pacienteId,
+          dose.medicationId,
+          scheduleId: dose.scheduleId,
+        );
+        return (DashboardSummary s) => s.withDose(dose, intakeId: intake.id);
+      case DashboardTaskType.meal:
+        final refeicao = task.refeicao!;
+        final repository = ref.read(alimentacaoRepositoryProvider);
+        if (refeicao.completed) {
+          try {
+            await repository.deleteFoodRecord(
+              pacienteId,
+              refeicao.foodRecordId!,
+            );
+          } on NotFoundException {
+            // Já desfeita: o estado final é o mesmo.
+          }
+          return (DashboardSummary s) => s.withRefeicao(refeicao.planItemId);
+        }
+        final registro = await repository.confirmMeal(
+          pacienteId,
+          refeicao.planItemId,
+        );
+        return (DashboardSummary s) =>
+            s.withRefeicao(refeicao.planItemId, foodRecordId: registro.id);
+      case DashboardTaskType.appointment:
+        final consulta = task.consulta!;
+        final status = consulta.status == ConsultaStatus.realizada
+            ? ConsultaStatus.agendada
+            : ConsultaStatus.realizada;
+        final saved = await ref
+            .read(consultasActionsProvider)
+            .setStatusById(consulta.id, status);
+        return (DashboardSummary s) =>
+            s.withConsultaStatus(consulta.id, saved.status);
+    }
+  }
+
+  /// As telas das áreas que estiverem montadas buscam de novo (as que não
+  /// estão buscam ao abrir): nunca ficam com um estado diferente do Início.
+  void _avisarOutrasTelas(DashboardTaskType type) {
+    switch (type) {
+      case DashboardTaskType.medication:
+        if (ref.exists(medicacoesProvider)) ref.invalidate(medicacoesProvider);
+      case DashboardTaskType.meal:
+        if (ref.exists(alimentacaoHojeProvider)) {
+          ref.invalidate(alimentacaoHojeProvider);
+        }
+      case DashboardTaskType.appointment:
+        // `ConsultasActions` já atualiza as abas abertas.
+        break;
+    }
+  }
 
   bool _isCurrent(String pacienteId) =>
       ref.mounted &&

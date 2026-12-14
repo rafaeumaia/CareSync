@@ -161,14 +161,18 @@ void main() {
     // Nada do protótipo sem fonte na API.
     expect(find.text('Medir pressão'), findsNothing);
 
-    // Ordem por horário; "tomado" vem da API.
+    // Ordem por horário; "tomado" e "confirmada" vêm da API. Desde a
+    // melhoria das tarefas interativas, as refeições planejadas de hoje
+    // (aqui, o almoço confirmado) também são tarefas.
     final tiles = tester.widgetList<TaskTile>(find.byType(TaskTile));
     expect(tiles.map((t) => (t.task.time, t.task.done)), [
       ('08:00', true),
       ('10:00', true),
+      ('12:00', true),
       ('14:00', true),
       ('20:00', false),
     ]);
+    expect(find.byKey(const ValueKey('task-refeicao-2')), findsOneWidget);
     expect(find.byKey(const ValueKey('task-done-dose-0')), findsOneWidget);
     expect(find.byKey(const ValueKey('task-done-dose-2')), findsNothing);
     final pendente = tester.widget<Text>(

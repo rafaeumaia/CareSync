@@ -7,16 +7,20 @@ import '../../../core/router/route_paths.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/app_action_message.dart';
+import '../../../core/widgets/app_confirm_dialog.dart';
 import '../../../core/widgets/app_fab.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../core/widgets/bottom_nav_shell.dart';
 import '../../../core/widgets/colored_back_header.dart';
 import '../../../core/widgets/sub_screen_layout.dart';
 import '../../pacientes/state/pacientes_providers.dart';
+import '../domain/hidratacao.dart';
 import '../domain/refeicao.dart';
 import '../state/alimentacao_providers.dart';
 import 'widgets/adicionar_refeicao_dialog.dart';
 import 'widgets/alimentacao_cards.dart';
+import 'widgets/historico_agua_dialog.dart';
+import 'widgets/meta_agua_dialog.dart';
 import 'widgets/plano_alimentar_dialog.dart';
 
 /// Alimentação (PROJECT_SPEC.md, seção 2), fiel a `AlimentacaoScreen.tsx`
@@ -34,6 +38,13 @@ import 'widgets/plano_alimentar_dialog.dart';
 /// cada toque de água é um registro, e o toast tem "Desfazer", que remove
 /// exatamente aquele registro.
 ///
+/// Melhorias aprovadas depois: uma refeição confirmada pode ser desfeita
+/// ("Refeição realizada" / "Desfazer": apaga só o registro de hoje, o plano
+/// continua); refeições avulsas podem ser corrigidas e excluídas; a meta
+/// diária de água é editada pelo lápis do card (quem gerencia a pessoa); e
+/// a água tem "Desfazer último registro" e "Registros de hoje" (com
+/// exclusão de um registro), além do "Desfazer" do toast.
+///
 /// Dados da API (`nutrition/today/`, no fuso da pessoa cuidada ativa):
 /// carregando, indicador; falha, a mensagem com "Tentar novamente"; sem
 /// pessoa ativa, "Refeições do Dia" vazio, sem hidratação nem semana, e o
@@ -50,6 +61,9 @@ class AlimentacaoScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.careSyncColors;
     final pacienteId = ref.watch(pacienteAtivoIdProvider);
+    final canManage = ref.watch(
+      pacienteAtivoProvider.select((p) => p?.canManage ?? false),
+    );
     final pacientes = ref.watch(pacientesProvider);
     final hoje = ref.watch(alimentacaoHojeProvider);
     final planejamento = ref.watch(planejamentoSemanalProvider);
@@ -127,6 +141,122 @@ class AlimentacaoScreen extends ConsumerWidget {
       );
     }
 
+    Future<void> undoRefeicao(Refeicao refeicao) async {
+      try {
+        final undone = await notifier().desfazerConfirmacao(refeicao);
+        if (undone && context.mounted) {
+          showAppSuccessToast(
+            context,
+            'Confirmação de ${refeicao.name} desfeita.',
+          );
+        }
+      } on Object catch (error) {
+        if (context.mounted) {
+          showAppErrorToast(
+            context,
+            'Não foi possível desfazer. ${userMessageFor(error)}',
+          );
+        }
+      }
+    }
+
+    void editAvulsa(RegistroRefeicao registro) {
+      showAdicionarRefeicaoDialog(
+        context: context,
+        original: registro,
+        onAdd: (draft) async {
+          final changed = await notifier().editarRefeicaoAvulsa(
+            registro,
+            draft,
+          );
+          if (changed && context.mounted) {
+            showAppSuccessToast(context, 'Refeição atualizada!');
+          }
+        },
+      );
+    }
+
+    Future<void> deleteAvulsa(RegistroRefeicao registro) async {
+      final confirmed = await showAppConfirmDialog(
+        context: context,
+        title: 'Excluir refeição?',
+        description:
+            '"${registro.name}" será excluída dos registros de hoje. Esta '
+            'ação não poderá ser desfeita.',
+        confirmLabel: 'Excluir',
+        confirmColor: colors.destructive,
+      );
+      if (!confirmed || !context.mounted) return;
+      try {
+        final deleted = await notifier().excluirRefeicaoAvulsa(registro);
+        if (deleted && context.mounted) {
+          showAppSuccessToast(context, 'Refeição excluída.');
+        }
+      } on Object catch (error) {
+        if (context.mounted) {
+          showAppErrorToast(
+            context,
+            userMessageFor(error, notFound: refeicaoAvulsaIndisponivelMessage),
+          );
+        }
+      }
+    }
+
+    Future<void> editGoal() async {
+      final paciente = ref.read(pacienteAtivoProvider);
+      if (paciente == null) return;
+      final saved = await showMetaAguaDialog(
+        context: context,
+        currentGoalMl: paciente.dailyWaterGoalMl,
+        onSave: (goal) => ref
+            .read(pacientesProvider.notifier)
+            .saveWaterGoal(paciente.id, goal),
+      );
+      if (saved && context.mounted) {
+        showAppSuccessToast(context, 'Meta diária atualizada!');
+      }
+    }
+
+    /// Exclui [registro] de água e avisa o resultado.
+    Future<void> excluirAgua(RegistroAgua registro, String sucesso) async {
+      try {
+        final result = await notifier().excluirAgua(registro);
+        if (!context.mounted) return;
+        switch (result) {
+          case DesfazerAgua.desfeito:
+            showAppSuccessToast(context, sucesso);
+          case DesfazerAgua.jaRemovido:
+            showAppErrorToast(context, aguaJaRemovidaMessage);
+          case DesfazerAgua.emAndamento:
+            break;
+        }
+      } on Object catch (error) {
+        if (context.mounted) {
+          showAppErrorToast(
+            context,
+            'Não foi possível excluir o registro. ${userMessageFor(error)}',
+          );
+        }
+      }
+    }
+
+    void undoLastAgua(Hidratacao hidratacao) {
+      final ultimo = hidratacao.ultimoRegistro;
+      if (ultimo == null) return;
+      excluirAgua(ultimo, 'Registro de ${ultimo.amountMl}ml desfeito.');
+    }
+
+    void openHistoricoAgua() {
+      final pacienteId = ref.read(pacienteAtivoIdProvider);
+      if (pacienteId == null) return;
+      showHistoricoAguaDialog(
+        context: context,
+        pacienteId: pacienteId,
+        onDelete: (registro) =>
+            excluirAgua(registro, 'Registro de água excluído.'),
+      );
+    }
+
     Future<void> addRefeicao(RefeicaoAvulsaDraft draft) async {
       await notifier().adicionarRefeicao(draft);
       if (context.mounted) {
@@ -192,9 +322,18 @@ class AlimentacaoScreen extends ConsumerWidget {
             refeicoes: hoje.refeicoes,
             avulsas: hoje.outrosRegistros,
             onConfirm: confirm,
+            onUndo: undoRefeicao,
+            onEditAvulsa: editAvulsa,
+            onDeleteAvulsa: deleteAvulsa,
             onManagePlan: openPlano,
           ),
-          HidratacaoCard(hidratacao: hoje.hidratacao, onAdd: addAgua),
+          HidratacaoCard(
+            hidratacao: hoje.hidratacao,
+            onAdd: addAgua,
+            onEditGoal: canManage ? editGoal : null,
+            onUndoLast: () => undoLastAgua(hoje.hidratacao),
+            onOpenHistory: openHistoricoAgua,
+          ),
         ],
         AsyncData() => [emptyMeals],
         AsyncError(error: final e) => [

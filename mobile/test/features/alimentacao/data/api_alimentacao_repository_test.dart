@@ -339,6 +339,27 @@ void main() {
       expect(request.method, 'DELETE');
       expect(request.path, '${_base}hydration/77/');
     });
+
+    test('Desfazer refeição: DELETE exatamente no registro', () async {
+      final s = _setup((_) async => ResponseBody.fromString('', 204));
+      await s.repository.deleteFoodRecord(_mariaId, 10);
+      final request = s.http.requests.single;
+      expect(request.method, 'DELETE');
+      expect(request.path, '${_base}food-records/10/');
+    });
+
+    test('Corrigir refeição: PATCH só com os campos enviados', () async {
+      final s = _setup((_) async => jsonResponse(200, _foodRecord(id: 11)));
+      final registro = await s.repository.updateFoodRecord(_mariaId, 11, {
+        'name': 'Chá',
+        'time': null,
+      });
+      final request = s.http.requests.single;
+      expect(request.method, 'PATCH');
+      expect(request.path, '${_base}food-records/11/');
+      expect(_body(request), {'name': 'Chá', 'time': null});
+      expect(registro.id, 11);
+    });
   });
 
   group('Plano alimentar (CRUD)', () {

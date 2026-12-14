@@ -20,6 +20,10 @@ abstract interface class PacienteRepository {
   /// Altera só a pessoa [id].
   Future<Paciente> update(String id, PacienteUpdate update);
 
+  /// Altera só a meta diária de água da pessoa [id] (os registros de água
+  /// não mudam).
+  Future<Paciente> updateWaterGoal(String id, int goalMl);
+
   /// Arquiva a pessoa [id] (sai da lista; os dados são mantidos).
   Future<Paciente> archive(String id);
 
@@ -72,6 +76,11 @@ class ApiPacienteRepository implements PacienteRepository {
   @override
   Future<Paciente> update(String id, PacienteUpdate update) async =>
       _paciente(await _client.patch(_recipient(id), data: update.toJson()));
+
+  @override
+  Future<Paciente> updateWaterGoal(String id, int goalMl) async => _paciente(
+    await _client.patch(_recipient(id), data: {'daily_water_goal_ml': goalMl}),
+  );
 
   @override
   Future<Paciente> archive(String id) async =>

@@ -19,6 +19,9 @@ import '../../../helpers/fake_alimentacao_repository.dart';
 import '../../../helpers/fake_session.dart';
 import '../../../helpers/pacientes_mock.dart';
 
+/// O "Desfazer" do toast (as refeições confirmadas também têm um).
+final _toastDesfazer = find.byKey(const ValueKey('toast-action'));
+
 final _today = DateTime(2026, 12, 1);
 
 /// API falsa da Maria e do José ([FakeAlimentacaoRepository.demo]).
@@ -247,7 +250,7 @@ void main() {
       expect(after.registros, hasLength(4));
       expect(after.registros.last.amountMl, 200);
       expect(find.text('1400ml / 2000ml'), findsOneWidget);
-      expect(find.text('Desfazer'), findsOneWidget);
+      expect(_toastDesfazer, findsOneWidget);
       await _waitToasts(tester);
     });
 
@@ -261,7 +264,7 @@ void main() {
       expect(find.text('1700ml / 2000ml'), findsOneWidget);
       expect(_progress(tester), closeTo(0.85, 1e-9));
 
-      await tester.tap(find.text('Desfazer'));
+      await tester.tap(_toastDesfazer);
       await tester.pumpAndSettle();
 
       // Só o +300 sai; o +200 anterior e os iniciais continuam.
@@ -272,7 +275,7 @@ void main() {
       expect(_progress(tester), closeTo(0.7, 1e-9));
       // O toast fecha ao desfazer.
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.text('Desfazer'), findsNothing);
+      expect(_toastDesfazer, findsNothing);
       await _waitToasts(tester);
     });
 
@@ -298,7 +301,7 @@ void main() {
         2200,
       );
 
-      await tester.tap(find.text('Desfazer'));
+      await tester.tap(_toastDesfazer);
       await tester.pumpAndSettle();
       expect(find.text('1700ml / 2000ml'), findsOneWidget);
       expect(find.text('85%'), findsOneWidget);
@@ -310,7 +313,7 @@ void main() {
       await _tapVisible(tester, find.text('+300ml'));
       await _waitToasts(tester);
 
-      expect(find.text('Desfazer'), findsNothing);
+      expect(_toastDesfazer, findsNothing);
       expect(find.text('1500ml / 2000ml'), findsOneWidget);
       expect(_agua(container).registros, hasLength(4));
     });
@@ -323,7 +326,7 @@ void main() {
       final ids = [for (final r in _agua(container).registros) r.id];
       expect(ids.toSet(), hasLength(ids.length)); // ids distintos
 
-      await tester.tap(find.text('Desfazer'));
+      await tester.tap(_toastDesfazer);
       await tester.pumpAndSettle();
       final remaining = _agua(container).registros;
       expect(remaining.map((r) => r.id), ids.sublist(0, ids.length - 1));
@@ -352,7 +355,7 @@ void main() {
     expect(find.text('600ml / 1500ml'), findsOneWidget);
     await _tapVisible(tester, find.text('+300ml'));
     expect(find.text('900ml / 1500ml'), findsOneWidget);
-    await tester.tap(find.text('Desfazer'));
+    await tester.tap(_toastDesfazer);
     await tester.pumpAndSettle();
     expect(find.text('600ml / 1500ml'), findsOneWidget);
     await _waitToasts(tester);
@@ -373,7 +376,7 @@ void main() {
     // Troca para o José com o toast da Maria ainda na tela.
     container.read(pacienteAtivoIdProvider.notifier).select(_jose);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Desfazer'));
+    await tester.tap(_toastDesfazer);
     await tester.pumpAndSettle();
 
     // DELETE no UUID da Maria, com o id exato; o José não perde nada.
@@ -402,7 +405,7 @@ void main() {
         description: 'Descrição também longa para testar a quebra de linha',
       );
       await _tapVisible(tester, find.text('+200ml'));
-      expect(find.text('Desfazer'), findsOneWidget);
+      expect(_toastDesfazer, findsOneWidget);
       expect(tester.takeException(), isNull);
       await _waitToasts(tester);
     },

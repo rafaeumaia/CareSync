@@ -7,6 +7,7 @@ interpretado ou classificado.
 import dataclasses
 import datetime
 import hashlib
+import logging
 import zoneinfo
 from collections import OrderedDict
 from decimal import ROUND_HALF_UP, Decimal
@@ -21,6 +22,8 @@ from apps.medications.models import Medication, MedicationIntake
 from apps.nutrition.models import FoodRecord, HydrationRecord
 
 from .models import Report, ReportSection
+
+logger = logging.getLogger(__name__)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -228,3 +231,35 @@ def generate_report(care_recipient, start, end, sections, *, user):
         report.file.delete(save=False)
         raise
     return report
+
+
+def can_delete_report(report, membership):
+    """Quem gerencia a pessoa exclui qualquer relatório dela; os demais
+    vínculos, só os que eles mesmos geraram."""
+    return membership.can_manage or report.generated_by_id == membership.user_id
+
+
+def _delete_stored_file(storage, name):
+    try:
+        storage.delete(name)
+    except Exception:
+        # O registro já não existe: o arquivo ficou órfão no storage. Ele
+        # não é acessível (o download exige o registro) e pode ser removido
+        # por uma limpeza posterior. Só o nome interno vai para o log.
+        logger.warning("Relatório excluído, mas o PDF não foi removido: %s", name)
+
+
+def delete_report(report):
+    """Exclui o relatório: o registro e o PDF guardado. Nada além dele é
+    apagado (consultas, medicamentos, indicadores e alimentação usados na
+    geração continuam).
+
+    O registro sai primeiro, numa transação; o arquivo só é apagado depois
+    do commit. Se o banco falhar, o arquivo continua (o relatório segue
+    íntegro). Se o storage falhar depois, sobra só um arquivo órfão, nunca um
+    registro apontando para um PDF que não existe.
+    """
+    storage, name = report.file.storage, report.file.name
+    with transaction.atomic():
+        report.delete()
+        transaction.on_commit(lambda: _delete_stored_file(storage, name))

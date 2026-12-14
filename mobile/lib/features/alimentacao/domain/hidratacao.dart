@@ -77,6 +77,31 @@ class Hidratacao {
   /// Fração da barra, de 0 a 1.
   double get progress => (progressPercent / 100).clamp(0, 1).toDouble();
 
+  /// O registro mais recente de hoje (o do "Desfazer último registro"), ou
+  /// nulo sem registros.
+  RegistroAgua? get ultimoRegistro {
+    RegistroAgua? last;
+    for (final r in registros) {
+      if (last == null ||
+          r.recordedAt.isAfter(last.recordedAt) ||
+          (r.recordedAt == last.recordedAt && r.id > last.id)) {
+        last = r;
+      }
+    }
+    return last;
+  }
+
+  /// Os registros de hoje, do mais recente para o mais antigo.
+  List<RegistroAgua> get registrosRecentesPrimeiro =>
+      [...registros]..sort((a, b) {
+        final byTime = b.recordedAt.compareTo(a.recordedAt);
+        return byTime != 0 ? byTime : b.id.compareTo(a.id);
+      });
+
+  /// A mesma hidratação com outra meta (os registros não mudam).
+  Hidratacao withGoal(int goalMl) =>
+      Hidratacao.fromRegistros(goalMl: goalMl, registros: registros);
+
   Hidratacao withRegistro(RegistroAgua registro) => Hidratacao.fromRegistros(
     goalMl: goalMl,
     registros: [...registros, registro],

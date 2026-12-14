@@ -20,6 +20,9 @@ import '../../../helpers/fake_paciente_repository.dart';
 import '../../../helpers/fake_session.dart';
 import '../../../helpers/pacientes_mock.dart';
 
+/// O "Desfazer" do toast (as refeições confirmadas também têm um).
+final _toastDesfazer = find.byKey(const ValueKey('toast-action'));
+
 final _today = DateTime(2026, 10, 22);
 const _maria = PacientesMock.mariaId;
 const _jose = PacientesMock.joseId;
@@ -239,7 +242,7 @@ void main() {
       find.text('Pessoa cuidada arquivada não pode ser alterada.'),
       findsOneWidget,
     );
-    expect(find.text('Desfazer'), findsNothing);
+    expect(_toastDesfazer, findsNothing);
     expect(find.text('1200ml / 2000ml'), findsOneWidget);
     await _waitToasts(tester);
   });
@@ -250,7 +253,7 @@ void main() {
     expect(find.text('1500ml / 2000ml'), findsOneWidget);
     repo.removeWaterDirectly(_maria, repo.of(_maria).agua.last.id);
 
-    await tester.tap(find.text('Desfazer'));
+    await tester.tap(_toastDesfazer);
     await tester.pumpAndSettle();
     expect(find.text(aguaJaRemovidaMessage), findsOneWidget);
     expect(find.text('1200ml / 2000ml'), findsOneWidget);
@@ -264,7 +267,7 @@ void main() {
     await _tapVisible(tester, find.text('+300ml'));
     repo.onWrite = () async => throw const NetworkException();
 
-    await tester.tap(find.text('Desfazer'));
+    await tester.tap(_toastDesfazer);
     await tester.pumpAndSettle();
     expect(find.textContaining('Não foi possível desfazer.'), findsOneWidget);
     expect(find.text('1500ml / 2000ml'), findsOneWidget);
@@ -302,14 +305,14 @@ void main() {
     final repo = await _pump(tester);
     await _tapVisible(tester, find.text('+200ml'));
     final criado = repo.of(_maria).agua.last.id;
-    expect(find.text('Desfazer'), findsOneWidget);
+    expect(_toastDesfazer, findsOneWidget);
 
     _container(tester).read(pacienteAtivoIdProvider.notifier).select(_jose);
     await tester.pumpAndSettle();
-    expect(find.text('Desfazer'), findsOneWidget); // o toast continua
+    expect(_toastDesfazer, findsOneWidget); // o toast continua
     expect(find.text('600ml / 1500ml'), findsOneWidget);
 
-    await tester.tap(find.text('Desfazer'));
+    await tester.tap(_toastDesfazer);
     await tester.pumpAndSettle();
     expect(repo.calls, contains('delete-water $_maria $criado'));
     expect(

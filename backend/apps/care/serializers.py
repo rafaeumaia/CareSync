@@ -69,10 +69,15 @@ class CareRecipientSerializer(serializers.ModelSerializer):
         return value
 
     def validate_conditions(self, value):
+        """Sem espaços sobrando, sem itens vazios e sem repetição (ignorando
+        maiúsculas/minúsculas); fica a primeira grafia, na ordem enviada."""
         cleaned = []
+        seen = set()
         for item in value:
-            item = item.strip()
-            if item and item not in cleaned:
+            item = " ".join(item.split())
+            key = item.casefold()
+            if item and key not in seen:
+                seen.add(key)
                 cleaned.append(item)
         return cleaned
 

@@ -161,10 +161,13 @@ class ConsultasActions {
     );
   }
 
-  Future<Consulta> setStatus(Consulta consulta, ConsultaStatus status) => _save(
-    consulta.id,
-    (pacienteId) => _repository.setStatus(pacienteId, consulta.id, status),
-  );
+  Future<Consulta> setStatus(Consulta consulta, ConsultaStatus status) =>
+      setStatusById(consulta.id, status);
+
+  /// Muda só a situação da consulta [id] (ex.: pela tela inicial, que tem
+  /// só o resumo dela). As abas abertas são atualizadas como em [setStatus].
+  Future<Consulta> setStatusById(int id, ConsultaStatus status) =>
+      _save(id, (pacienteId) => _repository.setStatus(pacienteId, id, status));
 
   Future<void> delete(Consulta consulta) async {
     final pacienteId = _pacienteAtivo();

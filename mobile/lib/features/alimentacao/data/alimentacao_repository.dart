@@ -54,10 +54,22 @@ abstract interface class AlimentacaoRepository {
     RefeicaoAvulsaDraft draft,
   );
 
+  /// Corrige um registro de refeição ([fields] já no formato da API: nome,
+  /// horário, descrição). O item do plano e o dia não mudam.
+  Future<RegistroRefeicao> updateFoodRecord(
+    String pacienteId,
+    int id,
+    Map<String, dynamic> fields,
+  );
+
+  /// Apaga um registro de refeição: desfaz a confirmação de uma refeição
+  /// planejada (o item do plano continua) ou exclui uma avulsa.
+  Future<void> deleteFoodRecord(String pacienteId, int id);
+
   /// Registra [amountMl] de água agora e devolve o registro criado.
   Future<RegistroAgua> addHydration(String pacienteId, int amountMl);
 
-  /// Remove um registro de água ("Desfazer").
+  /// Remove um registro de água ("Desfazer" ou exclusão no histórico).
   Future<void> deleteHydration(String pacienteId, int registroId);
 }
 
@@ -156,6 +168,19 @@ class ApiAlimentacaoRepository implements AlimentacaoRepository {
       data: draft.toJson(),
     ),
   );
+
+  @override
+  Future<RegistroRefeicao> updateFoodRecord(
+    String pacienteId,
+    int id,
+    Map<String, dynamic> fields,
+  ) async => _foodRecord(
+    await _client.patch('${_base(pacienteId)}food-records/$id/', data: fields),
+  );
+
+  @override
+  Future<void> deleteFoodRecord(String pacienteId, int id) =>
+      _client.delete('${_base(pacienteId)}food-records/$id/');
 
   @override
   Future<RegistroAgua> addHydration(String pacienteId, int amountMl) async =>

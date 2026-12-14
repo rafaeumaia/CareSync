@@ -23,6 +23,10 @@ abstract interface class ReportsRepository {
 
   /// O PDF guardado na geração, pelo endpoint autenticado.
   Future<GeneratedPdf> download(String pacienteId, RelatorioGerado relatorio);
+
+  /// Exclui o relatório [id] (registro e PDF no servidor). Os dados usados
+  /// na geração e os outros relatórios não mudam.
+  Future<void> delete(String pacienteId, int id);
 }
 
 /// Por que o arquivo baixado foi recusado (só para testes e diagnóstico;
@@ -59,7 +63,7 @@ void verificarIntegridade(Uint8List bytes, RelatorioGerado relatorio) {
 
 /// [ReportsRepository] pela API Django:
 /// - `GET/POST care-recipients/{uuid}/reports/`;
-/// - `GET care-recipients/{uuid}/reports/{id}/`;
+/// - `GET/DELETE care-recipients/{uuid}/reports/{id}/`;
 /// - `GET care-recipients/{uuid}/reports/{id}/download/` (PDF, com o JWT
 ///   do `ApiClient`; o `download_url` absoluto da resposta não é usado).
 class ApiReportsRepository implements ReportsRepository {
@@ -104,4 +108,8 @@ class ApiReportsRepository implements ReportsRepository {
     verificarIntegridade(bytes, relatorio);
     return GeneratedPdf(bytes: bytes, fileName: relatorio.fileName);
   }
+
+  @override
+  Future<void> delete(String pacienteId, int id) =>
+      _client.delete('${_base(pacienteId)}$id/');
 }

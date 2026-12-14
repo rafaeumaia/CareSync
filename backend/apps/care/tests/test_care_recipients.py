@@ -193,6 +193,76 @@ def test_10_gestor_consegue_editar(client_a, maria):
     assert maria.daily_water_goal_ml == 1800
 
 
+def test_condicoes_editadas_sem_duplicidade_nem_espacos(client_a, maria):
+    response = client_a.patch(
+        detail(maria),
+        {"conditions": ["  Artrose  ", "artrose", "Doença  de   Parkinson", " ", "ARTROSE"]},
+        format="json",
+    )
+    assert response.status_code == 200
+    assert response.json()["conditions"] == ["Artrose", "Doença de Parkinson"]
+
+
+def test_condicoes_podem_ficar_vazias(client_a, maria):
+    maria.conditions = ["Hipertensão"]
+    maria.save()
+    response = client_a.patch(detail(maria), {"conditions": []}, format="json")
+    assert response.status_code == 200
+    maria.refresh_from_db()
+    assert maria.conditions == []
+
+
+def test_condicao_longa_demais_e_recusada(client_a, maria):
+    response = client_a.patch(detail(maria), {"conditions": ["x" * 101]}, format="json")
+    assert response.status_code == 400
+    assert "conditions" in response.json()
+
+
+@pytest.mark.parametrize("goal", [249, 10001, 0, -1])
+def test_meta_de_agua_fora_dos_limites_e_recusada(client_a, maria, goal):
+    response = client_a.patch(detail(maria), {"daily_water_goal_ml": goal}, format="json")
+    assert response.status_code == 400
+    maria.refresh_from_db()
+    assert maria.daily_water_goal_ml == 2000
+
+
+@pytest.mark.parametrize("goal", [250, 10000])
+def test_meta_de_agua_nos_limites_e_aceita(client_a, maria, goal):
+    response = client_a.patch(detail(maria), {"daily_water_goal_ml": goal}, format="json")
+    assert response.status_code == 200
+    assert response.json()["daily_water_goal_ml"] == goal
+
+
+def test_meta_de_agua_e_de_cada_pessoa(client_a, client_b, maria, jose):
+    client_a.patch(detail(maria), {"daily_water_goal_ml": 1500}, format="json")
+    jose.refresh_from_db()
+    assert jose.daily_water_goal_ml == 2000
+    # Sem vínculo com Maria, B não altera a meta dela.
+    assert client_b.patch(detail(maria), {"daily_water_goal_ml": 3000}).status_code == 404
+    maria.refresh_from_db()
+    assert maria.daily_water_goal_ml == 1500
+
+
+def test_membro_sem_gestao_nao_altera_condicoes_nem_meta(client_member, maria):
+    response = client_member.patch(
+        detail(maria), {"conditions": ["X"], "daily_water_goal_ml": 900}, format="json"
+    )
+    assert response.status_code == 403
+    maria.refresh_from_db()
+    assert maria.conditions == []
+    assert maria.daily_water_goal_ml == 2000
+
+
+def test_cadastro_com_meta_de_agua(client_a):
+    response = client_a.post(
+        LIST,
+        {"full_name": "Ana", "birth_date": "1940-02-03", "daily_water_goal_ml": 1500},
+        format="json",
+    )
+    assert response.status_code == 201
+    assert response.json()["daily_water_goal_ml"] == 1500
+
+
 def test_put_e_delete_nao_existem(client_a, maria):
     assert client_a.put(detail(maria), {"full_name": "X"}).status_code == 405
     assert client_a.delete(detail(maria)).status_code == 405

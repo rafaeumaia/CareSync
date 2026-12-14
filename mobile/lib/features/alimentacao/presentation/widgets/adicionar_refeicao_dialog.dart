@@ -22,14 +22,19 @@ import '../../state/alimentacao_providers.dart';
 /// certo; um erro aparece no campo (400) ou acima do botão, e o que foi
 /// digitado continua. Fechar sem adicionar não registra nada. O formulário
 /// começa vazio a cada abertura.
+///
+/// Com [original] (melhoria aprovada: corrigir uma refeição avulsa), o
+/// diálogo é "Editar Refeição", começa preenchido e o botão é "Salvar".
 Future<void> showAdicionarRefeicaoDialog({
   required BuildContext context,
   required Future<void> Function(RefeicaoAvulsaDraft draft) onAdd,
+  RegistroRefeicao? original,
 }) {
   return showAppDialog<void>(
     context: context,
-    title: 'Adicionar Refeição',
-    builder: (dialogContext) => _AdicionarRefeicaoFields(onAdd: onAdd),
+    title: original == null ? 'Adicionar Refeição' : 'Editar Refeição',
+    builder: (dialogContext) =>
+        _AdicionarRefeicaoFields(onAdd: onAdd, original: original),
   );
 }
 
@@ -41,9 +46,10 @@ const _apiFields = {
 };
 
 class _AdicionarRefeicaoFields extends StatefulWidget {
-  const _AdicionarRefeicaoFields({required this.onAdd});
+  const _AdicionarRefeicaoFields({required this.onAdd, this.original});
 
   final Future<void> Function(RefeicaoAvulsaDraft draft) onAdd;
+  final RegistroRefeicao? original;
 
   @override
   State<_AdicionarRefeicaoFields> createState() =>
@@ -51,14 +57,25 @@ class _AdicionarRefeicaoFields extends StatefulWidget {
 }
 
 class _AdicionarRefeicaoFieldsState extends State<_AdicionarRefeicaoFields> {
-  final _name = TextEditingController();
-  final _description = TextEditingController();
-  TimeOfDay? _time;
+  late final _name = TextEditingController(text: widget.original?.name);
+  late final _description = TextEditingController(
+    text: widget.original?.description,
+  );
+  late TimeOfDay? _time = _parseTime(widget.original?.time ?? '');
   String? _nameError;
   String? _timeError;
   String? _descriptionError;
   String? _error;
   bool _saving = false;
+
+  static TimeOfDay? _parseTime(String value) {
+    final parts = value.split(':');
+    if (parts.length < 2) return null;
+    final hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null) return null;
+    return TimeOfDay(hour: hour, minute: minute);
+  }
 
   @override
   void dispose() {
@@ -169,7 +186,9 @@ class _AdicionarRefeicaoFieldsState extends State<_AdicionarRefeicaoFields> {
             gap,
           ],
           AppButton(
-            label: _saving ? 'Salvando...' : 'Adicionar',
+            label: _saving
+                ? 'Salvando...'
+                : (widget.original == null ? 'Adicionar' : 'Salvar'),
             height: 36,
             color: context.careSyncColors.success,
             onPressed: _saving ? null : _submit,

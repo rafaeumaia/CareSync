@@ -83,6 +83,40 @@ class RelatoriosNotifier extends AsyncNotifier<List<RelatorioGerado>?> {
     return relatorio;
   }
 
+  /// Relatórios com exclusão em andamento: toques repetidos não geram
+  /// pedidos duplicados.
+  final _deleting = <int>{};
+
+  /// Exclui [relatorio] (de [pacienteId]) no servidor e o tira da lista.
+  /// Devolve `false` se a exclusão dele já está em andamento. 404 (já
+  /// excluído, por exemplo por outro cuidador): sai da lista do mesmo jeito
+  /// e o erro é repassado. Outros erros: a lista não muda.
+  Future<bool> excluir(String pacienteId, RelatorioGerado relatorio) async {
+    if (!_deleting.add(relatorio.id)) return false;
+    try {
+      await ref
+          .read(reportsRepositoryProvider)
+          .delete(pacienteId, relatorio.id);
+      _remove(pacienteId, relatorio.id);
+      return true;
+    } on NotFoundException {
+      _remove(pacienteId, relatorio.id);
+      rethrow;
+    } finally {
+      _deleting.remove(relatorio.id);
+    }
+  }
+
+  void _remove(String pacienteId, int id) {
+    final current = _isCurrent(pacienteId) ? state.value : null;
+    if (current != null) {
+      state = AsyncData([
+        for (final r in current)
+          if (r.id != id) r,
+      ]);
+    }
+  }
+
   /// Baixa o PDF guardado de [relatorio] (de [pacienteId]). Nada é
   /// remontado com os dados atuais. 404: o relatório sai da lista e o erro
   /// é repassado.
@@ -94,13 +128,7 @@ class RelatoriosNotifier extends AsyncNotifier<List<RelatorioGerado>?> {
     try {
       return await repository.download(pacienteId, relatorio);
     } on NotFoundException {
-      final current = _isCurrent(pacienteId) ? state.value : null;
-      if (current != null) {
-        state = AsyncData([
-          for (final r in current)
-            if (r.id != relatorio.id) r,
-        ]);
-      }
+      _remove(pacienteId, relatorio.id);
       rethrow;
     }
   }

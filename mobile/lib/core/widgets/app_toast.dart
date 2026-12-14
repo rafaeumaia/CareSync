@@ -377,6 +377,7 @@ class _ToastState extends State<_Toast> {
         if (widget.toast.action case final action?) ...[
           const SizedBox(width: 6),
           _ToastActionButton(
+            key: const ValueKey('toast-action'),
             label: action.label,
             background: colors.text,
             foreground: colors.background,
@@ -514,6 +515,7 @@ class _RenderMeasureSize extends RenderProxyBox {
 /// cores do toast invertidas.
 class _ToastActionButton extends StatelessWidget {
   const _ToastActionButton({
+    super.key,
     required this.label,
     required this.background,
     required this.foreground,

@@ -10,6 +10,7 @@ from drf_spectacular.utils import (
 )
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.renderers import BaseRenderer, JSONRenderer
 from rest_framework.response import Response
@@ -19,7 +20,7 @@ from apps.care.views import CareRecipientScopedMixin
 
 from .models import Report
 from .serializers import ReportCreateSerializer, ReportSerializer
-from .services import generate_report
+from .services import can_delete_report, delete_report, generate_report
 
 NOT_FOUND = OpenApiResponse(
     description="Pessoa cuidada sem vínculo com a conta, ou relatório de outra pessoa."
@@ -48,6 +49,22 @@ class PDFRenderer(BaseRenderer):
     ),
     retrieve=extend_schema(
         summary="Ver relatório", responses={200: ReportSerializer, 404: NOT_FOUND}
+    ),
+    destroy=extend_schema(
+        summary="Excluir relatório",
+        description=(
+            "Exclui o relatório do histórico e o PDF guardado. Os dados usados na geração "
+            "(consultas, medicamentos, indicadores, alimentação, hidratação) não mudam, nem "
+            "os outros relatórios. Quem gerencia a pessoa exclui qualquer relatório dela; os "
+            "demais vínculos, só os que geraram (`can_delete`). Pessoa arquivada: somente "
+            "leitura."
+        ),
+        responses={
+            204: None,
+            403: OpenApiResponse(description="Sem permissão para excluir este relatório."),
+            404: NOT_FOUND,
+            409: OpenApiResponse(description="Pessoa cuidada arquivada: somente leitura."),
+        },
     ),
     create=extend_schema(
         summary="Gerar relatório (PDF)",
@@ -88,10 +105,11 @@ class ReportViewSet(
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
     mixins.CreateModelMixin,
+    mixins.DestroyModelMixin,
     viewsets.GenericViewSet,
 ):
-    """Relatórios de uma pessoa cuidada. Sem edição nem exclusão: o histórico
-    é imutável."""
+    """Relatórios de uma pessoa cuidada. Sem edição: cada relatório guardado
+    é imutável. A exclusão tira o relatório inteiro (registro e PDF)."""
 
     serializer_class = ReportSerializer
     permission_classes = [IsAuthenticated, IsCareRecipientMember]
@@ -102,6 +120,12 @@ class ReportViewSet(
         if self.action == "download":
             return [PDFRenderer(), JSONRenderer()]
         return super().get_renderers()
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        if self.care_recipient_url_kwarg in self.kwargs:
+            context["membership"] = self.membership
+        return context
 
     def get_queryset(self):
         # Só relatórios da pessoa da URL, cujo vínculo já foi verificado.
@@ -122,6 +146,15 @@ class ReportViewSet(
         )
         output = ReportSerializer(report, context=self.get_serializer_context())
         return Response(output.data, status=status.HTTP_201_CREATED)
+
+    def perform_destroy(self, instance):
+        if not can_delete_report(instance, self.membership):
+            raise PermissionDenied(
+                "Somente quem gerencia esta pessoa cuidada ou quem gerou o relatório "
+                "pode excluí-lo."
+            )
+        self.ensure_not_archived()
+        delete_report(instance)
 
     @extend_schema(
         summary="Baixar o PDF",

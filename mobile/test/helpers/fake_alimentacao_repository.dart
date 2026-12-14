@@ -420,6 +420,49 @@ class FakeAlimentacaoRepository implements AlimentacaoRepository {
   }
 
   @override
+  Future<RegistroRefeicao> updateFoodRecord(
+    String pacienteId,
+    int id,
+    Map<String, dynamic> fields,
+  ) async {
+    calls.add('update-food $pacienteId $id ${fields.keys.join(',')}');
+    foodBodies.add(fields);
+    await onWrite?.call();
+    _validate(fields);
+    final refeicoes = of(pacienteId).refeicoes;
+    final index = refeicoes.indexWhere((r) => r.id == id);
+    if (index < 0) throw const NotFoundException();
+    final old = refeicoes[index];
+    return refeicoes[index] = RegistroRefeicao(
+      id: old.id,
+      mealPlanItemId: old.mealPlanItemId,
+      date: old.date,
+      tipo: old.tipo,
+      name: fields.containsKey('name') ? fields['name'] as String : old.name,
+      time: fields.containsKey('time')
+          ? (fields['time'] as String?) ?? ''
+          : old.time,
+      description: fields.containsKey('description')
+          ? fields['description'] as String
+          : old.description,
+    );
+  }
+
+  @override
+  Future<void> deleteFoodRecord(String pacienteId, int id) async {
+    calls.add('delete-food $pacienteId $id');
+    await onWrite?.call();
+    final refeicoes = of(pacienteId).refeicoes;
+    final before = refeicoes.length;
+    refeicoes.removeWhere((r) => r.id == id);
+    if (refeicoes.length == before) throw const NotFoundException();
+  }
+
+  /// Remove sem passar pela API ("outro cuidador desfez").
+  void removeFoodDirectly(String pacienteId, int id) =>
+      of(pacienteId).refeicoes.removeWhere((r) => r.id == id);
+
+  @override
   Future<RegistroAgua> addHydration(String pacienteId, int amountMl) async {
     calls.add('add-water $pacienteId $amountMl');
     await onWrite?.call();

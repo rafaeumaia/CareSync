@@ -18,6 +18,7 @@ class AppTitledCard extends StatelessWidget {
     required this.title,
     required this.child,
     this.titleSize = 16,
+    this.trailing,
   });
 
   final String? icon;
@@ -27,6 +28,9 @@ class AppTitledCard extends StatelessWidget {
 
   /// Tamanho do título (`leading-none`); 18px com `text-lg`.
   final double titleSize;
+
+  /// Ação discreta à direita do título (ex.: editar), fora do protótipo.
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -53,6 +57,7 @@ class AppTitledCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (trailing case final trailing?) ...[const Spacer(), trailing],
             ],
           ),
           const SizedBox(height: 24),

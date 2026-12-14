@@ -46,6 +46,7 @@ Map<String, dynamic> reportJson({
   int fileSize = 2048,
   String sha256 =
       'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+  bool canDelete = true,
 }) => {
   'id': id,
   'period_start': periodStart,
@@ -57,6 +58,7 @@ Map<String, dynamic> reportJson({
   'sha256': sha256,
   'download_url':
       'https://api.test/api/v1/care-recipients/x/reports/$id/download/',
+  'can_delete': canDelete,
 };
 
 /// [ReportsRepository] em memória, como o backend: cada pessoa tem o seu
@@ -108,6 +110,7 @@ class FakeReportsRepository implements ReportsRepository {
   Future<void> Function(String pacienteId)? onList;
   Future<void> Function(String pacienteId)? onCreate;
   Future<void> Function(String pacienteId)? onDownload;
+  Future<void> Function(String pacienteId)? onDelete;
 
   List<FakeReport> of(String pacienteId) =>
       _pessoas.putIfAbsent(pacienteId, () => []);
@@ -158,6 +161,7 @@ class FakeReportsRepository implements ReportsRepository {
       generatedAt: _clock(),
       fileSize: bytes.length,
       sha256: sha256Of(bytes),
+      canDelete: true,
     );
     seed(pacienteId, relatorio, bytes);
     return relatorio;
@@ -180,6 +184,20 @@ class FakeReportsRepository implements ReportsRepository {
     // A mesma verificação do repository real.
     verificarIntegridade(stored.bytes, relatorio);
     return GeneratedPdf(bytes: stored.bytes, fileName: relatorio.fileName);
+  }
+
+  @override
+  Future<void> delete(String pacienteId, int id) async {
+    calls.add('delete $pacienteId $id');
+    await onDelete?.call(pacienteId);
+    final report = _find(pacienteId, id);
+    if (!report.relatorio.canDelete) {
+      throw const ForbiddenException(
+        'Somente quem gerencia esta pessoa cuidada ou quem gerou o relatório '
+        'pode excluí-lo.',
+      );
+    }
+    of(pacienteId).remove(report);
   }
 
   FakeReport _find(String pacienteId, int id) => of(pacienteId).firstWhere(

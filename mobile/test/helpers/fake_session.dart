@@ -2,6 +2,7 @@ import 'package:caresync/core/session/current_user.dart';
 import 'package:caresync/core/storage/active_care_recipient_store.dart';
 import 'package:caresync/features/alimentacao/data/alimentacao_repository.dart';
 import 'package:caresync/features/alimentacao/state/alimentacao_providers.dart';
+import 'package:caresync/features/consultas/data/consulta_repository.dart';
 import 'package:caresync/features/consultas/state/consultas_providers.dart';
 import 'package:caresync/features/dashboard/data/dashboard_repository.dart';
 import 'package:caresync/features/dashboard/state/dashboard_providers.dart';
@@ -59,7 +60,7 @@ List<dynamic> signedIn([
 List<dynamic> signedInWith({
   CurrentUser user = testUser,
   FakePacienteRepository? pacientes,
-  FakeConsultaRepository? consultas,
+  ConsultaRepository? consultas,
   MedicacaoRepository? medicacoes,
   IndicadoresRepository? indicadores,
   AlimentacaoRepository? alimentacao,
@@ -97,7 +98,7 @@ List<dynamic> signedInWith({
 /// ([store]).
 List<dynamic> demoPacientes({
   FakePacienteRepository? repository,
-  FakeConsultaRepository? consultas,
+  ConsultaRepository? consultas,
   MedicacaoRepository? medicacoes,
   IndicadoresRepository? indicadores,
   AlimentacaoRepository? alimentacao,

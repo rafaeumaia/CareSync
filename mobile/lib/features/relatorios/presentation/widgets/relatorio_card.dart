@@ -25,6 +25,11 @@ import '../report_flow.dart';
 ///
 /// Enquanto uma ação está em andamento ([busy]: o PDF está sendo baixado),
 /// o botão dela mostra o carregamento e os demais ficam desabilitados.
+///
+/// Melhoria aprovada: com [onDelete] (a conta pode excluir este relatório),
+/// a lixeira `trash-2` `destructive` fica abaixo do olho; durante a
+/// exclusão ([deleting]) ela mostra o carregamento e as outras ações ficam
+/// desabilitadas.
 class RelatorioCard extends StatelessWidget {
   const RelatorioCard({
     super.key,
@@ -33,6 +38,8 @@ class RelatorioCard extends StatelessWidget {
     required this.onDownload,
     required this.onShare,
     this.busy,
+    this.onDelete,
+    this.deleting = false,
   });
 
   final RelatorioGerado relatorio;
@@ -40,6 +47,8 @@ class RelatorioCard extends StatelessWidget {
   final VoidCallback onDownload;
   final VoidCallback onShare;
   final AcaoRelatorio? busy;
+  final VoidCallback? onDelete;
+  final bool deleting;
 
   /// Cor do badge de cada seção (as cores de domínio do app).
   static Color sectionColor(CareSyncColors colors, SecaoRelatorio secao) =>
@@ -77,14 +86,18 @@ class RelatorioCard extends StatelessWidget {
         horizontalPadding: 10,
         variant: AppButtonVariant.outline,
         loading: busy == kind,
-        onPressed: busy == null ? onPressed : (busy == kind ? () {} : null),
+        onPressed: deleting
+            ? null
+            : busy == null
+            ? onPressed
+            : (busy == kind ? () {} : null),
       ),
     );
 
     return AppCard(
       padding: const EdgeInsets.all(16),
       // Com um download em andamento, tocar de novo não baixa outra vez.
-      onTap: busy == null ? onView : () {},
+      onTap: busy == null && !deleting ? onView : () {},
       semanticLabel: 'Visualizar ${relatorio.title}',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -156,12 +169,41 @@ class RelatorioCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              AppIconActionButton(
-                key: ValueKey('view-relatorio-${relatorio.id}'),
-                icon: 'eye',
-                color: colors.primary,
-                semanticLabel: 'Visualizar ${relatorio.title}',
-                onTap: busy == null ? onView : () {},
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppIconActionButton(
+                    key: ValueKey('view-relatorio-${relatorio.id}'),
+                    icon: 'eye',
+                    color: colors.primary,
+                    semanticLabel: 'Visualizar ${relatorio.title}',
+                    onTap: busy == null && !deleting ? onView : () {},
+                  ),
+                  if (deleting)
+                    SizedBox(
+                      key: ValueKey('excluindo-relatorio-${relatorio.id}'),
+                      width: 36,
+                      height: 36,
+                      child: Center(
+                        child: SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: colors.destructive,
+                          ),
+                        ),
+                      ),
+                    )
+                  else if (onDelete != null)
+                    AppIconActionButton(
+                      key: ValueKey('excluir-relatorio-${relatorio.id}'),
+                      icon: 'trash-2',
+                      color: colors.destructive,
+                      semanticLabel: 'Excluir ${relatorio.title}',
+                      onTap: busy == null ? onDelete! : () {},
+                    ),
+                ],
               ),
             ],
           ),

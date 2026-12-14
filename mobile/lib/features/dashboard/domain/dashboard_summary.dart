@@ -81,9 +81,12 @@ class DashboardSummary {
   final Map<IndicatorType, IndicatorRecord?> indicadores;
 
   /// Tarefas de hoje do card "Tarefas do Dia", só com dados reais: as doses
-  /// de hoje ("tomado" da API) e as consultas de hoje que não foram
-  /// canceladas (concluída = realizada), por horário — sem horário primeiro,
-  /// como as doses na API.
+  /// de hoje ("tomado" da API), as refeições planejadas de hoje (confirmada
+  /// = concluída) e as consultas de hoje que não foram canceladas
+  /// (concluída = realizada), por horário — sem horário primeiro, como as
+  /// doses na API. Cada tarefa leva a referência do registro de origem: a
+  /// conclusão usa os mesmos endpoints de Medicamentos, Alimentação e
+  /// Consultas (não há um sistema de tarefas à parte).
   List<DashboardTask> get tarefas {
     final tasks = <DashboardTask>[
       for (final (i, d) in medicacoes.doses.indexed)
@@ -93,6 +96,16 @@ class DashboardSummary {
           time: d.time,
           type: DashboardTaskType.medication,
           done: d.taken,
+          dose: d,
+        ),
+      for (final m in nutricao.meals)
+        DashboardTask(
+          key: 'refeicao-${m.planItemId}',
+          title: m.name,
+          time: m.time,
+          type: DashboardTaskType.meal,
+          done: m.completed,
+          refeicao: m,
         ),
       for (final c in consultasHoje)
         if (c.status != ConsultaStatus.cancelada)
@@ -102,6 +115,7 @@ class DashboardSummary {
             time: c.time,
             type: DashboardTaskType.appointment,
             done: c.status == ConsultaStatus.realizada,
+            consulta: c,
           ),
     ];
     final indexed = tasks.indexed.toList()
@@ -111,6 +125,65 @@ class DashboardSummary {
       });
     return [for (final (_, t) in indexed) t];
   }
+
+  DashboardSummary _copyWith({
+    List<ConsultaResumo>? consultasHoje,
+    MedicacoesHoje? medicacoes,
+    NutricaoHoje? nutricao,
+  }) => DashboardSummary(
+    date: date,
+    pessoa: pessoa,
+    proximaConsulta: proximaConsulta,
+    consultasHoje: consultasHoje ?? this.consultasHoje,
+    medicacoes: medicacoes ?? this.medicacoes,
+    nutricao: nutricao ?? this.nutricao,
+    hidratacao: hidratacao,
+    indicadores: indicadores,
+  );
+
+  /// A dose [dose] tomada ([intakeId]) ou pendente (nulo), com os
+  /// contadores recalculados. As outras doses não mudam.
+  DashboardSummary withDose(DoseResumo dose, {int? intakeId}) {
+    final doses = [
+      for (final d in medicacoes.doses)
+        d.medicationId == dose.medicationId && d.scheduleId == dose.scheduleId
+            ? d.withIntake(intakeId)
+            : d,
+    ];
+    return _copyWith(
+      medicacoes: MedicacoesHoje(
+        count: medicacoes.count,
+        dosesTotal: medicacoes.dosesTotal,
+        dosesTaken: doses.where((d) => d.taken).length,
+        doses: List.unmodifiable(doses),
+      ),
+    );
+  }
+
+  /// A refeição planejada [planItemId] confirmada ([foodRecordId]) ou
+  /// pendente (nulo), com o contador recalculado.
+  DashboardSummary withRefeicao(int planItemId, {int? foodRecordId}) {
+    final meals = [
+      for (final m in nutricao.meals)
+        m.planItemId == planItemId ? m.withFoodRecord(foodRecordId) : m,
+    ];
+    return _copyWith(
+      nutricao: NutricaoHoje(
+        mealsTotal: nutricao.mealsTotal,
+        mealsCompleted: meals.where((m) => m.completed).length,
+        meals: List.unmodifiable(meals),
+        outros: nutricao.outros,
+      ),
+    );
+  }
+
+  /// A consulta de hoje [id] com a situação [status].
+  DashboardSummary withConsultaStatus(int id, ConsultaStatus status) =>
+      _copyWith(
+        consultasHoje: List.unmodifiable([
+          for (final c in consultasHoje) c.id == id ? c.withStatus(status) : c,
+        ]),
+      );
 }
 
 /// A pessoa cuidada do resumo.
@@ -167,6 +240,16 @@ class ConsultaResumo {
   final String specialty;
   final String location;
   final ConsultaStatus status;
+
+  ConsultaResumo withStatus(ConsultaStatus status) => ConsultaResumo(
+    id: id,
+    date: date,
+    time: time,
+    doctor: doctor,
+    specialty: specialty,
+    location: location,
+    status: status,
+  );
 }
 
 /// Próxima consulta, com os dias até ela (0 = hoje), contados pela API.
@@ -277,6 +360,19 @@ class DoseResumo {
   final bool taken;
   final int? intakeId;
   final DateTime? takenAt;
+
+  /// A mesma dose tomada ([intakeId]) ou pendente (nulo).
+  DoseResumo withIntake(int? intakeId) => DoseResumo(
+    medicationId: medicationId,
+    name: name,
+    dosage: dosage,
+    frequency: frequency,
+    scheduleId: scheduleId,
+    time: time,
+    taken: intakeId != null,
+    intakeId: intakeId,
+    takenAt: intakeId == null ? null : (takenAt ?? DateTime.now()),
+  );
 }
 
 /// Alimentação de hoje (resumo).
@@ -345,6 +441,16 @@ class RefeicaoResumo {
   final String? time;
   final bool completed;
   final int? foodRecordId;
+
+  /// A mesma refeição confirmada ([foodRecordId]) ou pendente (nulo).
+  RefeicaoResumo withFoodRecord(int? foodRecordId) => RefeicaoResumo(
+    planItemId: planItemId,
+    name: name,
+    tipo: tipo,
+    time: time,
+    completed: foodRecordId != null,
+    foodRecordId: foodRecordId,
+  );
 }
 
 class OutraRefeicaoResumo {
@@ -372,7 +478,7 @@ class OutraRefeicaoResumo {
 }
 
 /// Tipo de uma tarefa do dia, que define ícone e cor no card.
-enum DashboardTaskType { medication, appointment }
+enum DashboardTaskType { medication, meal, appointment }
 
 /// Item do card "Tarefas do Dia".
 class DashboardTask {
@@ -382,9 +488,13 @@ class DashboardTask {
     required this.time,
     required this.type,
     required this.done,
+    this.dose,
+    this.refeicao,
+    this.consulta,
   });
 
-  /// Identifica a tarefa na lista (ex.: `dose-0`, `consulta-7`).
+  /// Identifica a tarefa na lista (ex.: `dose-0`, `refeicao-2`,
+  /// `consulta-7`).
   final String key;
   final String title;
 
@@ -392,4 +502,9 @@ class DashboardTask {
   final String? time;
   final DashboardTaskType type;
   final bool done;
+
+  /// O registro de origem, conforme [type].
+  final DoseResumo? dose;
+  final RefeicaoResumo? refeicao;
+  final ConsultaResumo? consulta;
 }

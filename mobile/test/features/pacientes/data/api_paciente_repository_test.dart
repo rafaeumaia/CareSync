@@ -167,10 +167,39 @@ void main() {
         expect(request.data, {
           'full_name': 'Maria da Silva Santos',
           'birth_date': '1947-03-05',
+          // Sem escolha no formulário, a meta padrão da API.
+          'daily_water_goal_ml': 2000,
         });
         expect(created.id, _mariaId);
       },
     );
+
+    test('meta de água: PATCH só com daily_water_goal_ml', () async {
+      final s = _setup((_) async => jsonResponse(200, _recipient()));
+      await s.repository.updateWaterGoal(_mariaId, 1500);
+      final request = s.http.requests.single;
+      expect(request.method, 'PATCH');
+      expect(request.path, 'care-recipients/$_mariaId/');
+      expect(request.data, {'daily_water_goal_ml': 1500});
+    });
+
+    test('editar perfil envia condições e meta quando informadas', () async {
+      final s = _setup((_) async => jsonResponse(200, _recipient()));
+      await s.repository.update(
+        _mariaId,
+        PacienteUpdate(
+          name: 'Maria',
+          birthDate: DateTime(1947, 3, 5),
+          address: '',
+          observations: '',
+          conditions: const ['Artrose'],
+          dailyWaterGoalMl: 1800,
+        ),
+      );
+      final data = s.http.requests.single.data as Map;
+      expect(data['conditions'], ['Artrose']);
+      expect(data['daily_water_goal_ml'], 1800);
+    });
 
     test('10 erro de campo chega como ValidationException', () async {
       final s = _setup(

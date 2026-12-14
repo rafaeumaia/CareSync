@@ -179,6 +179,33 @@ void main() {
     expect(r.id, 7);
   });
 
+  test('exclusão: DELETE reports/{id}/ (204)', () async {
+    final s = _setup((_) async => ResponseBody.fromString('', 204));
+    await s.repository.delete(_id, 7);
+    final request = s.http.requests.single;
+    expect(request.method, 'DELETE');
+    expect(request.path, '${_base}7/');
+  });
+
+  for (final (status, matcher) in [
+    (403, isA<ForbiddenException>()),
+    (404, isA<NotFoundException>()),
+    (409, isA<ConflictException>()),
+  ]) {
+    test('exclusão: $status', () async {
+      final s = _setup((_) async => jsonResponse(status, {'detail': 'x'}));
+      await expectLater(s.repository.delete(_id, 7), throwsA(matcher));
+    });
+  }
+
+  test('can_delete da API', () {
+    expect(_relatorio().canDelete, isTrue);
+    expect(
+      RelatorioGerado.fromJson(reportJson(canDelete: false)).canDelete,
+      isFalse,
+    );
+  });
+
   group('Download', () {
     final bytes = fakePdfBytes('setembro');
 

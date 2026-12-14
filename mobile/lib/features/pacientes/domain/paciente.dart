@@ -150,30 +150,47 @@ class Paciente {
 
 /// Dados para cadastrar uma pessoa cuidada ("Adicionar pessoa cuidada").
 class PacienteDraft {
-  const PacienteDraft({required this.name, required this.birthDate});
+  const PacienteDraft({
+    required this.name,
+    required this.birthDate,
+    this.dailyWaterGoalMl = MetaAgua.padraoMl,
+  });
 
   final String name;
   final DateTime birthDate;
 
+  /// Meta diária de água (ml) da pessoa.
+  final int dailyWaterGoalMl;
+
   Map<String, dynamic> toJson() => {
     'full_name': name,
     'birth_date': formatApiDate(birthDate),
+    'daily_water_goal_ml': dailyWaterGoalMl,
   };
 }
 
-/// Campos editáveis no diálogo "Editar Perfil" (os mesmos do protótipo).
+/// Campos editáveis no diálogo "Editar Perfil": os do protótipo e, além
+/// dele (aprovado), as condições de saúde e a meta diária de água.
 class PacienteUpdate {
   const PacienteUpdate({
     required this.name,
     required this.birthDate,
     required this.address,
     required this.observations,
+    this.conditions,
+    this.dailyWaterGoalMl,
   });
 
   final String name;
   final DateTime? birthDate;
   final String address;
   final String observations;
+
+  /// Nulo: não altera. Já limpa ([normalizarCondicoes]); vazia apaga todas.
+  final List<String>? conditions;
+
+  /// Nulo: não altera.
+  final int? dailyWaterGoalMl;
 
   Map<String, dynamic> toJson() => {
     'full_name': name,
@@ -183,7 +200,57 @@ class PacienteUpdate {
     },
     'address': address,
     'medical_notes': observations,
+    'conditions': ?conditions,
+    'daily_water_goal_ml': ?dailyWaterGoalMl,
   };
+}
+
+/// Condições de saúde como a API guarda: sem espaços sobrando, sem itens
+/// vazios e sem repetição (ignorando maiúsculas/minúsculas), mantendo a
+/// primeira grafia e a ordem. A lista é livre: não há doenças pré-definidas.
+List<String> normalizarCondicoes(Iterable<String> condicoes) {
+  final seen = <String>{};
+  return [
+    for (final c in condicoes)
+      if (c.trim().split(RegExp(r'\s+')).join(' ') case final item
+          when item.isNotEmpty && seen.add(item.toLowerCase()))
+        item,
+  ];
+}
+
+/// Limites da meta diária de água, os mesmos da API
+/// (`CareRecipient.daily_water_goal_ml`). O app não sugere nem calcula uma
+/// quantidade: quem cuida informa a meta orientada pelo profissional.
+abstract final class MetaAgua {
+  static const padraoMl = 2000;
+  static const minMl = 250;
+  static const maxMl = 10000;
+
+  /// Orientação exibida junto ao campo.
+  static const orientacao =
+      'Defina a meta diária conforme orientação do profissional de saúde.';
+
+  /// Valida o texto digitado (só dígitos). Devolve a mensagem de erro, ou
+  /// `null` se for válido.
+  static String? validar(String texto) {
+    final value = int.tryParse(texto.trim());
+    if (value == null) return 'Informe a meta em ml.';
+    if (value < minMl || value > maxMl) {
+      return 'A meta deve ficar entre ${minMl}ml e ${maxMl}ml.';
+    }
+    return null;
+  }
+
+  /// Como o card de Hidratação: "2000ml (2L)", "1500ml (1,5L)", "250ml".
+  static String formatarMl(int ml) =>
+      ml >= 1000 ? '${ml}ml (${formatarLitros(ml)})' : '${ml}ml';
+
+  /// Litros com vírgula e sem zeros à direita: 2000 → "2L", 1750 → "1,75L".
+  static String formatarLitros(int ml) {
+    var text = (ml / 1000).toStringAsFixed(2);
+    text = text.replaceFirst(RegExp(r'\.?0+$'), '');
+    return '${text.replaceAll('.', ',')}L';
+  }
 }
 
 /// Data no formato da API (`AAAA-MM-DD`).

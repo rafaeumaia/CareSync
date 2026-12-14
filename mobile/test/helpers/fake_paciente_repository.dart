@@ -84,6 +84,9 @@ class FakePacienteRepository implements PacienteRepository {
   Future<void> Function()? onList;
   Future<void> Function()? onCreate;
   Future<void> Function()? onUpdate;
+
+  /// Corpo de cada `update`/`updateWaterGoal`, como iria para a API.
+  final updateBodies = <Map<String, dynamic>>[];
   Future<void> Function()? onArchive;
   Future<void> Function()? onContacts;
   Future<void> Function()? onContactWrite;
@@ -116,6 +119,7 @@ class FakePacienteRepository implements PacienteRepository {
       id: 'paciente-novo-${_nextPaciente++}',
       name: draft.name,
       birthDate: draft.birthDate,
+      dailyWaterGoalMl: draft.dailyWaterGoalMl,
       myRole: PapelCuidado.familiar,
     );
     _pacientes.add(paciente);
@@ -125,6 +129,7 @@ class FakePacienteRepository implements PacienteRepository {
   @override
   Future<Paciente> update(String id, PacienteUpdate update) async {
     calls.add('update $id');
+    updateBodies.add(update.toJson());
     await onUpdate?.call();
     final current = _find(id);
     final updated = Paciente(
@@ -132,8 +137,33 @@ class FakePacienteRepository implements PacienteRepository {
       name: update.name,
       birthDate: update.birthDate,
       address: update.address,
-      conditions: current.conditions,
+      conditions: update.conditions ?? current.conditions,
       observations: update.observations,
+      dailyWaterGoalMl: update.dailyWaterGoalMl ?? current.dailyWaterGoalMl,
+      timezone: current.timezone,
+      myRole: current.myRole,
+      canManage: current.canManage,
+    );
+    _pacientes[_pacientes.indexOf(current)] = updated;
+    return updated;
+  }
+
+  @override
+  Future<Paciente> updateWaterGoal(String id, int goalMl) async {
+    calls.add('update-water-goal $id $goalMl');
+    updateBodies.add({'daily_water_goal_ml': goalMl});
+    await onUpdate?.call();
+    final current = _find(id);
+    final updated = Paciente(
+      id: id,
+      name: current.name,
+      birthDate: current.birthDate,
+      address: current.address,
+      conditions: current.conditions,
+      observations: current.observations,
+      dailyWaterGoalMl: goalMl,
+      timezone: current.timezone,
+      archivedAt: current.archivedAt,
       myRole: current.myRole,
       canManage: current.canManage,
     );

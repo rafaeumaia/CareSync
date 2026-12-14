@@ -12,8 +12,10 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/date_formatters.dart';
 import '../../../core/widgets/app_action_message.dart';
+import '../../../core/widgets/app_confirm_dialog.dart';
 import '../../../core/widgets/app_fab.dart';
 import '../../../core/widgets/app_header.dart';
+import '../../../core/widgets/app_toast.dart';
 import '../../../core/widgets/bottom_nav_shell.dart';
 import '../../pacientes/presentation/widgets/paciente_selector.dart';
 import '../../pacientes/state/pacientes_providers.dart';
@@ -43,6 +45,11 @@ import 'widgets/dashboard_widgets.dart';
 /// ([dashboardSummaryProvider]). "Hoje" e a data exibida vêm do `date` da
 /// API (fuso da pessoa cuidada). Ao voltar ao Início (aba ou tela empilhada
 /// fechada), o resumo é buscado de novo sem indicador de carregamento.
+///
+/// Melhoria aprovada: em "Tarefas do Dia", cada tarefa pode ser marcada
+/// como feita ou desfeita ali mesmo (dose tomada, refeição confirmada,
+/// consulta realizada — esta com confirmação), pelos mesmos endpoints das
+/// telas de cada área ([DashboardNotifier.alternarTarefa]).
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
 
@@ -53,6 +60,63 @@ class DashboardScreen extends ConsumerStatefulWidget {
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   GoRouter? _router;
   bool _onDashboard = true;
+
+  /// Tarefas com alteração em andamento (mostram o carregamento).
+  final _busyTasks = <String>{};
+
+  Future<void> _toggleTask(DashboardTask task) async {
+    if (_busyTasks.contains(task.key)) return;
+    if (task.type == DashboardTaskType.appointment) {
+      final doctor = task.consulta?.doctor ?? '';
+      final confirmed = task.done
+          ? await showAppConfirmDialog(
+              context: context,
+              title: 'Voltar consulta para agendada?',
+              description:
+                  'A consulta com $doctor deixará de constar como realizada.',
+              confirmLabel: 'Voltar para agendada',
+            )
+          : await showAppConfirmDialog(
+              context: context,
+              title: 'Marcar consulta como realizada?',
+              description:
+                  'A consulta com $doctor será marcada como realizada. Para '
+                  'cancelar uma consulta, use a tela Consultas.',
+              confirmLabel: 'Marcar como realizada',
+              confirmColor: context.careSyncColors.success,
+            );
+      if (!confirmed || !mounted) return;
+    }
+    setState(() => _busyTasks.add(task.key));
+    try {
+      final changed = await ref
+          .read(dashboardSummaryProvider.notifier)
+          .alternarTarefa(task);
+      if (changed && mounted) {
+        showAppSuccessToast(context, _successMessage(task));
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        showAppErrorToast(
+          context,
+          userMessageFor(error, notFound: tarefaIndisponivelMessage),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyTasks.remove(task.key));
+    }
+  }
+
+  static String _successMessage(DashboardTask task) => switch (task.type) {
+    DashboardTaskType.medication =>
+      task.done ? 'Dose desmarcada.' : 'Dose registrada como tomada!',
+    DashboardTaskType.meal =>
+      task.done ? 'Confirmação desfeita.' : '${task.title} confirmado!',
+    DashboardTaskType.appointment =>
+      task.done
+          ? 'Consulta voltou para agendada.'
+          : 'Consulta marcada como realizada!',
+  };
 
   @override
   void didChangeDependencies() {
@@ -149,7 +213,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   child: MediaQuery.removePadding(
                     context: context,
                     removeTop: true,
-                    child: _DashboardContent(body: body, today: today),
+                    child: _DashboardContent(
+                      body: body,
+                      today: today,
+                      onToggleTask: summary == null || summary.pessoa.isArchived
+                          ? null
+                          : _toggleTask,
+                      busyTasks: _busyTasks,
+                    ),
                   ),
                 ),
                 AppHeader(
@@ -208,10 +279,17 @@ class _DashboardBody {
 }
 
 class _DashboardContent extends StatelessWidget {
-  const _DashboardContent({required this.body, required this.today});
+  const _DashboardContent({
+    required this.body,
+    required this.today,
+    required this.onToggleTask,
+    required this.busyTasks,
+  });
 
   final _DashboardBody body;
   final DateTime today;
+  final ValueChanged<DashboardTask>? onToggleTask;
+  final Set<String> busyTasks;
 
   @override
   Widget build(BuildContext context) {
@@ -325,6 +403,8 @@ class _DashboardContent extends StatelessWidget {
                       SizedBox(height: sectionGap),
                       TasksOfTheDayCard(
                         tasks: summary?.tarefas ?? const [],
+                        onToggle: onToggleTask,
+                        busyKeys: busyTasks,
                         emptyMessage: summary == null
                             ? 'Cadastre ou selecione uma pessoa cuidada para '
                                   'ver as tarefas do dia.'

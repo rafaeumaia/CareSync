@@ -181,6 +181,14 @@ class RefeicaoAvulsaDraft {
     if (time.isNotEmpty) 'time': time,
     if (description.isNotEmpty) 'description': description,
   };
+
+  /// Só os campos que mudaram em relação a [original] (vazio: nada a
+  /// salvar). Horário vazio apaga o horário.
+  Map<String, dynamic> patchFrom(RegistroRefeicao original) => {
+    if (name != original.name) 'name': name,
+    if (time != original.time) 'time': time.isEmpty ? null : time,
+    if (description != original.description) 'description': description,
+  };
 }
 
 /// Dia `AAAA-MM-DD` da API (sem horário nem fuso).

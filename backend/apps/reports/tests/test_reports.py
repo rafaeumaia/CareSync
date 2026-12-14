@@ -193,10 +193,11 @@ def test_secoes_escolhidas(client_a, novembro):
     assert "Losartana" not in text
 
 
-def test_sem_edicao_nem_exclusao(client_a, maria):
+def test_sem_edicao(client_a, maria):
+    # A exclusão existe (ver `test_report_delete.py`); a edição, não.
     report_id = generate(client_a, maria).json()["id"]
     assert client_a.patch(detail_url(maria, report_id), {}).status_code == 405
-    assert client_a.delete(detail_url(maria, report_id)).status_code == 405
+    assert client_a.put(detail_url(maria, report_id), {}).status_code == 405
 
 
 # Período --------------------------------------------------------------------------------

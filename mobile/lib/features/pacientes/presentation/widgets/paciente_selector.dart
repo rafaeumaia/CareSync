@@ -17,6 +17,7 @@ import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/widgets/lucide_icon.dart';
 import '../../domain/paciente.dart';
 import '../../state/pacientes_providers.dart';
+import 'meta_agua_field.dart';
 
 /// "Cuidando de Maria da Silva Santos ▾" (14px: rótulo em
 /// `muted-foreground`, nome em `primary` 600 e a seta de 16px). Tocar abre
@@ -325,7 +326,8 @@ class _PacienteOption extends StatelessWidget {
 }
 
 /// Diálogo "Adicionar pessoa cuidada": nome completo e data de nascimento
-/// (ambos obrigatórios: "Adicionar" só habilita com os dois). O diálogo
+/// (ambos obrigatórios: "Adicionar" só habilita com os dois) e a meta
+/// diária de água (começa em 2000ml, o padrão da API; melhoria aprovada). O diálogo
 /// fica aberto durante o envio à API ("Adicionando...", sem envio duplo) e
 /// mostra os erros nele; com sucesso, fecha, a pessoa passa a ser a ativa e
 /// aparece o toast.
@@ -364,6 +366,7 @@ class _AdicionarPacienteFields extends StatefulWidget {
 
 class _AdicionarPacienteFieldsState extends State<_AdicionarPacienteFields> {
   final _name = TextEditingController();
+  final _waterGoal = TextEditingController(text: '${MetaAgua.padraoMl}');
   DateTime? _birthDate;
   var _submitting = false;
   Map<String, String> _fieldErrors = const {};
@@ -378,6 +381,7 @@ class _AdicionarPacienteFieldsState extends State<_AdicionarPacienteFields> {
   @override
   void dispose() {
     _name.dispose();
+    _waterGoal.dispose();
     super.dispose();
   }
 
@@ -393,21 +397,27 @@ class _AdicionarPacienteFieldsState extends State<_AdicionarPacienteFields> {
     if (picked != null && mounted) setState(() => _birthDate = picked);
   }
 
-  Future<void> _submit(PacienteDraft draft) async {
+  Future<void> _submit(PacienteDraft Function(int goalMl) draft) async {
     if (_submitting) return;
+    final goalError = MetaAgua.validar(_waterGoal.text);
+    if (goalError != null) {
+      setState(() => _fieldErrors = {'waterGoal': goalError});
+      return;
+    }
     setState(() {
       _submitting = true;
       _fieldErrors = const {};
       _error = null;
     });
     try {
-      await widget.onAdd(draft);
+      await widget.onAdd(draft(int.parse(_waterGoal.text.trim())));
       if (mounted) Navigator.of(context).pop(true);
     } on Object catch (error) {
       if (!mounted) return;
       final errors = formErrorsFor(error, const {
         'full_name': 'name',
         'birth_date': 'birthDate',
+        'daily_water_goal_ml': 'waterGoal',
       });
       setState(() {
         _submitting = false;
@@ -435,7 +445,7 @@ class _AdicionarPacienteFieldsState extends State<_AdicionarPacienteFields> {
             controller: _name,
             keyboardType: TextInputType.name,
             textCapitalization: TextCapitalization.words,
-            textInputAction: TextInputAction.done,
+            textInputAction: TextInputAction.next,
             errorText: _fieldErrors['name'],
           ),
           const SizedBox(height: 16),
@@ -458,6 +468,19 @@ class _AdicionarPacienteFieldsState extends State<_AdicionarPacienteFields> {
                 ),
               ),
             ),
+          const SizedBox(height: 16),
+          MetaAguaField(
+            controller: _waterGoal,
+            errorText: _fieldErrors['waterGoal'],
+            textInputAction: TextInputAction.done,
+            onChanged: (_) {
+              if (_fieldErrors.containsKey('waterGoal')) {
+                setState(
+                  () => _fieldErrors = {..._fieldErrors}..remove('waterGoal'),
+                );
+              }
+            },
+          ),
           if (_error case final error?) ...[
             const SizedBox(height: 16),
             AppErrorBanner(message: error),
@@ -469,9 +492,10 @@ class _AdicionarPacienteFieldsState extends State<_AdicionarPacienteFields> {
             loading: _submitting,
             onPressed: valid
                 ? () => _submit(
-                    PacienteDraft(
+                    (goalMl) => PacienteDraft(
                       name: _name.text.trim(),
                       birthDate: birthDate,
+                      dailyWaterGoalMl: goalMl,
                     ),
                   )
                 : null,

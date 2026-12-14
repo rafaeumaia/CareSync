@@ -9,6 +9,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/app_action_message.dart';
 import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/app_confirm_dialog.dart';
 import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/app_segmented_tabs.dart';
@@ -49,6 +50,41 @@ class _RelatoriosScreenState extends ConsumerState<RelatoriosScreen> {
   /// nunca aparece na lista da ativa).
   final _busy = <(String, int), AcaoRelatorio>{};
 
+  /// Relatórios com exclusão em andamento, de cada pessoa.
+  final _deleting = <(String, int)>{};
+
+  /// Melhoria aprovada: exclui o relatório (registro e PDF no servidor),
+  /// depois de confirmar. Os dados usados na geração não mudam.
+  Future<void> _excluir(String pacienteId, RelatorioGerado relatorio) async {
+    final key = (pacienteId, relatorio.id);
+    if (_deleting.contains(key) || _busy.containsKey(key)) return;
+    final confirmed = await showAppConfirmDialog(
+      context: context,
+      title: 'Excluir relatório?',
+      description: 'Esta ação não poderá ser desfeita.',
+      confirmLabel: 'Excluir',
+    );
+    if (!confirmed || !mounted || _deleting.contains(key)) return;
+    setState(() => _deleting.add(key));
+    try {
+      final deleted = await ref
+          .read(relatoriosProvider.notifier)
+          .excluir(pacienteId, relatorio);
+      if (deleted && mounted) {
+        showAppSuccessToast(context, 'Relatório excluído.');
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        showAppErrorToast(
+          context,
+          userMessageFor(error, notFound: relatorioIndisponivelMessage),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _deleting.remove(key));
+    }
+  }
+
   Future<void> _openGerar() async {
     final pacienteId = ref.read(pacienteAtivoIdProvider);
     if (pacienteId == null) {
@@ -78,7 +114,7 @@ class _RelatoriosScreenState extends ConsumerState<RelatoriosScreen> {
     AcaoRelatorio acao,
   ) async {
     final key = (pacienteId, relatorio.id);
-    if (_busy.containsKey(key)) return;
+    if (_busy.containsKey(key) || _deleting.contains(key)) return;
     setState(() => _busy[key] = acao);
     await runReportAction(
       context: context,
@@ -90,7 +126,11 @@ class _RelatoriosScreenState extends ConsumerState<RelatoriosScreen> {
     if (mounted) setState(() => _busy.remove(key));
   }
 
-  Widget _list(String pacienteId, List<RelatorioGerado> relatorios) {
+  Widget _list(
+    String pacienteId,
+    List<RelatorioGerado> relatorios, {
+    required bool readOnly,
+  }) {
     final visible = [
       for (final r in relatorios)
         if (_filtro.inclui(r)) r,
@@ -123,6 +163,11 @@ class _RelatoriosScreenState extends ConsumerState<RelatoriosScreen> {
               key: ValueKey('relatorio-${visible[i].id}'),
               relatorio: visible[i],
               busy: _busy[(pacienteId, visible[i].id)],
+              deleting: _deleting.contains((pacienteId, visible[i].id)),
+              // Pessoa arquivada: somente leitura (a API recusa).
+              onDelete: visible[i].canDelete && !readOnly
+                  ? () => _excluir(pacienteId, visible[i])
+                  : null,
               onView: () =>
                   _run(pacienteId, visible[i], AcaoRelatorio.visualizar),
               onDownload: () =>
@@ -194,7 +239,11 @@ class _RelatoriosScreenState extends ConsumerState<RelatoriosScreen> {
     } else {
       content = switch (relatorios) {
         AsyncData(value: final lista?) when lista.isEmpty => empty,
-        AsyncData(value: final lista?) => _list(pacienteId, lista),
+        AsyncData(value: final lista?) => _list(
+          pacienteId,
+          lista,
+          readOnly: ref.watch(pacienteAtivoProvider)?.isArchived ?? false,
+        ),
         AsyncError(error: final e) when !relatorios.isLoading => error(
           'os relatórios',
           e,

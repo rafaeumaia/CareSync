@@ -70,6 +70,19 @@ class PacientesNotifier extends AsyncNotifier<List<Paciente>> {
     return updated;
   }
 
+  /// Altera só a meta diária de água da pessoa [id] (Hidratação). Com erro,
+  /// a lista não muda. Quem mostra a hidratação dessa pessoa acompanha a
+  /// meta nova pela lista.
+  Future<Paciente> saveWaterGoal(String id, int goalMl) async {
+    final accountId = ref.read(sessionAccountIdProvider);
+    final updated = await _repository.updateWaterGoal(id, goalMl);
+    _applyFor(
+      accountId,
+      () => [for (final p in _items) p.id == id ? updated : p],
+    );
+    return updated;
+  }
+
   /// Arquiva a pessoa [id]: ela sai da lista (e, se era a ativa, outra
   /// pessoa passa a ser a ativa).
   Future<void> archive(String id) async {

@@ -7,6 +7,7 @@ import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_badge.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_icon_action_button.dart';
 import '../../../../core/widgets/app_progress_bar.dart';
 import '../../../../core/widgets/app_text_link.dart';
 import '../../../../core/widgets/app_titled_card.dart';
@@ -23,6 +24,10 @@ TextStyle _small(Color color) =>
 /// (`space-y-3`). Com [onManagePlan], 12px abaixo, à direita, o link
 /// discreto "Gerenciar plano" (14px/500, `success`; melhoria aprovada na
 /// etapa 12E).
+///
+/// Melhorias aprovadas: uma refeição planejada confirmada mostra "Refeição
+/// realizada" com "Desfazer" ([onUndo]); uma refeição avulsa pode ser
+/// corrigida ([onEditAvulsa]) e excluída ([onDeleteAvulsa]).
 class RefeicoesDoDiaCard extends StatelessWidget {
   const RefeicoesDoDiaCard({
     super.key,
@@ -30,10 +35,16 @@ class RefeicoesDoDiaCard extends StatelessWidget {
     required this.onConfirm,
     this.avulsas = const [],
     this.onManagePlan,
+    this.onUndo,
+    this.onEditAvulsa,
+    this.onDeleteAvulsa,
   });
 
   final List<Refeicao> refeicoes;
   final ValueChanged<Refeicao> onConfirm;
+  final ValueChanged<Refeicao>? onUndo;
+  final ValueChanged<RegistroRefeicao>? onEditAvulsa;
+  final ValueChanged<RegistroRefeicao>? onDeleteAvulsa;
 
   /// Outras refeições de hoje (avulsas, de "Adicionar Refeição", ou de
   /// itens que saíram do plano), depois das planejadas.
@@ -61,6 +72,7 @@ class RefeicoesDoDiaCard extends StatelessWidget {
               key: ValueKey('refeicao-${refeicoes[i].id}'),
               refeicao: refeicoes[i],
               onConfirm: () => onConfirm(refeicoes[i]),
+              onUndo: onUndo == null ? null : () => onUndo!(refeicoes[i]),
             ),
           ],
           for (var i = 0; i < avulsas.length; i++) ...[
@@ -68,6 +80,12 @@ class RefeicoesDoDiaCard extends StatelessWidget {
             RefeicaoItem.avulsa(
               key: ValueKey('refeicao-avulsa-${avulsas[i].id}'),
               refeicao: avulsas[i],
+              onEdit: onEditAvulsa == null
+                  ? null
+                  : () => onEditAvulsa!(avulsas[i]),
+              onDelete: onDeleteAvulsa == null
+                  ? null
+                  : () => onDeleteAvulsa!(avulsas[i]),
             ),
           ],
           if (onManagePlan != null) ...[
@@ -102,29 +120,41 @@ class RefeicoesDoDiaCard extends StatelessWidget {
 /// - 12px (`gap-3`) entre o ícone e o conteúdo: nome (16px/600), 4px abaixo
 ///   (`mb-1`) o horário (14px, `muted-foreground`) e, 4px abaixo, a
 ///   descrição (14px).
+///
+/// Confirmada e com [onUndo] (melhoria aprovada): 8px abaixo, "Refeição
+/// realizada" (14px/500, `success`) e o botão `outline` "Desfazer" (32px).
+/// Avulsa com [onEdit]/[onDelete]: editar e excluir à direita do nome.
 class RefeicaoItem extends StatelessWidget {
   RefeicaoItem({
     super.key,
     required Refeicao refeicao,
     required VoidCallback this.onConfirm,
+    this.onUndo,
   }) : id = '${refeicao.id}',
        name = refeicao.name,
        time = refeicao.time,
        description = refeicao.description,
        icon = iconFor(refeicao.tipo),
-       completed = refeicao.completed;
+       completed = refeicao.completed,
+       onEdit = null,
+       onDelete = null;
 
   /// Refeição registrada fora do plano ("Adicionar Refeição"): já feita, no
   /// estilo de confirmada e sem o botão de confirmar; sem tipo, o ícone de
   /// talheres.
-  RefeicaoItem.avulsa({super.key, required RegistroRefeicao refeicao})
-    : id = 'avulsa-${refeicao.id}',
-      name = refeicao.name,
-      time = refeicao.time,
-      description = refeicao.description,
-      icon = refeicao.tipo == null ? 'utensils' : iconFor(refeicao.tipo!),
-      completed = true,
-      onConfirm = null;
+  RefeicaoItem.avulsa({
+    super.key,
+    required RegistroRefeicao refeicao,
+    this.onEdit,
+    this.onDelete,
+  }) : id = 'avulsa-${refeicao.id}',
+       name = refeicao.name,
+       time = refeicao.time,
+       description = refeicao.description,
+       icon = refeicao.tipo == null ? 'utensils' : iconFor(refeicao.tipo!),
+       completed = true,
+       onConfirm = null,
+       onUndo = null;
 
   final String id;
   final String name;
@@ -133,6 +163,9 @@ class RefeicaoItem extends StatelessWidget {
   final String icon;
   final bool completed;
   final VoidCallback? onConfirm;
+  final VoidCallback? onUndo;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   static String iconFor(TipoRefeicao tipo) => switch (tipo) {
     TipoRefeicao.cafeDaManha => 'coffee',
@@ -198,6 +231,26 @@ class RefeicaoItem extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (onEdit != null) ...[
+                      const SizedBox(width: 4),
+                      AppIconActionButton(
+                        key: ValueKey('editar-refeicao-$id'),
+                        icon: 'pen',
+                        color: colors.mutedForeground,
+                        semanticLabel: 'Editar $name',
+                        onTap: onEdit!,
+                      ),
+                    ],
+                    if (onDelete != null) ...[
+                      const SizedBox(width: 4),
+                      AppIconActionButton(
+                        key: ValueKey('excluir-refeicao-$id'),
+                        icon: 'trash-2',
+                        color: colors.destructive,
+                        semanticLabel: 'Excluir $name',
+                        onTap: onDelete!,
+                      ),
+                    ],
                     if (completed) ...[
                       const SizedBox(width: 8),
                       Semantics(
@@ -232,6 +285,35 @@ class RefeicaoItem extends StatelessWidget {
                     onPressed: onConfirm,
                   ),
                 ],
+                if (completed && onUndo != null) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'Refeição realizada',
+                        style: AppTypography.inter(
+                          size: 14,
+                          lineHeight: 20,
+                          weight: FontWeight.w500,
+                          color: colors.success,
+                        ),
+                      ),
+                      AppButton(
+                        key: ValueKey('desfazer-refeicao-$id'),
+                        label: 'Desfazer',
+                        icon: 'undo-2',
+                        variant: AppButtonVariant.outline,
+                        height: 32,
+                        horizontalPadding: 12,
+                        expand: false,
+                        onPressed: onUndo,
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -250,23 +332,50 @@ class RefeicaoItem extends StatelessWidget {
 /// Valores da API: o total é o real (pode passar da meta), a barra e o
 /// percentual param em 100%. Pedido na etapa 12E, abaixo da barra: quanto
 /// falta para a meta (14px, `muted-foreground`).
+///
+/// Melhorias aprovadas: o lápis à direita do título edita a meta diária
+/// ([onEditGoal], só para quem gerencia a pessoa); abaixo dos botões,
+/// "Desfazer último registro" (com registros hoje) e "Registros de hoje"
+/// (o histórico do dia, com exclusão de um registro).
 class HidratacaoCard extends StatelessWidget {
   const HidratacaoCard({
     super.key,
     required this.hidratacao,
     required this.onAdd,
+    this.onEditGoal,
+    this.onUndoLast,
+    this.onOpenHistory,
   });
 
   final Hidratacao hidratacao;
   final ValueChanged<int> onAdd;
+  final VoidCallback? onEditGoal;
+  final VoidCallback? onUndoLast;
+  final VoidCallback? onOpenHistory;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.careSyncColors;
+    final link = AppTypography.inter(
+      size: 14,
+      lineHeight: 20,
+      weight: FontWeight.w500,
+      color: colors.primary,
+    );
+    final hasRecords = hidratacao.registros.isNotEmpty;
     return AppTitledCard(
       icon: 'droplets',
       iconColor: colors.primary,
       title: 'Hidratação',
+      trailing: onEditGoal == null
+          ? null
+          : AppIconActionButton(
+              key: const ValueKey('editar-meta-agua'),
+              icon: 'pen',
+              color: colors.mutedForeground,
+              semanticLabel: 'Editar meta diária de água',
+              onTap: onEditGoal!,
+            ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -322,6 +431,30 @@ class HidratacaoCard extends StatelessWidget {
               ],
             ],
           ),
+          if ((hasRecords && onUndoLast != null) || onOpenHistory != null) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 16,
+              runSpacing: 8,
+              children: [
+                if (hasRecords && onUndoLast != null)
+                  AppTextLink(
+                    key: const ValueKey('desfazer-ultima-agua'),
+                    label: 'Desfazer último registro',
+                    style: link,
+                    onPressed: onUndoLast,
+                  ),
+                if (onOpenHistory != null)
+                  AppTextLink(
+                    key: const ValueKey('historico-agua'),
+                    label: 'Registros de hoje',
+                    style: link,
+                    onPressed: onOpenHistory,
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );

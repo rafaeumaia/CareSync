@@ -52,6 +52,7 @@ class RelatorioGerado {
     required this.fileSize,
     required this.sha256,
     this.generatedBy,
+    this.canDelete = false,
   });
 
   factory RelatorioGerado.fromJson(Map<String, dynamic> json) {
@@ -87,6 +88,7 @@ class RelatorioGerado {
               id: author['id'] as String,
               fullName: author['full_name'] as String,
             ),
+      canDelete: json['can_delete'] as bool? ?? false,
     );
   }
 
@@ -107,6 +109,10 @@ class RelatorioGerado {
 
   /// Nulo se a conta de quem gerou foi removida.
   final RelatorioAutor? generatedBy;
+
+  /// Se a conta pode excluir o relatório (quem gerencia a pessoa, ou quem
+  /// o gerou), como informado pela API.
+  final bool canDelete;
 
   String get title => reportTitleFor(secoes);
 

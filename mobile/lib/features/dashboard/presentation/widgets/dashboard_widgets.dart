@@ -73,17 +73,25 @@ class QuickAccessCard extends StatelessWidget {
 /// Card "Tarefas do Dia": cabeçalho com relógio `primary` de 20px e título
 /// de 16px (`leading-none`), 24px de padding e 24px até a lista, com 12px
 /// entre as tarefas.
+///
+/// Com [onToggle] (melhoria aprovada), cada tarefa tem à direita o controle
+/// de marcar como feita ou desfazer; as de [busyKeys] mostram o
+/// carregamento no lugar dele.
 class TasksOfTheDayCard extends StatelessWidget {
   const TasksOfTheDayCard({
     super.key,
     required this.tasks,
     this.emptyMessage = 'Nenhuma tarefa para hoje.',
+    this.onToggle,
+    this.busyKeys = const {},
   });
 
   final List<DashboardTask> tasks;
 
   /// Texto sem tarefas (ex.: sem pessoa cuidada ativa).
   final String emptyMessage;
+  final ValueChanged<DashboardTask>? onToggle;
+  final Set<String> busyKeys;
 
   @override
   Widget build(BuildContext context) {
@@ -123,7 +131,12 @@ class TasksOfTheDayCard extends StatelessWidget {
             ),
           for (var i = 0; i < tasks.length; i++) ...[
             if (i > 0) const SizedBox(height: 12),
-            TaskTile(key: ValueKey('task-${tasks[i].key}'), task: tasks[i]),
+            TaskTile(
+              key: ValueKey('task-${tasks[i].key}'),
+              task: tasks[i],
+              busy: busyKeys.contains(tasks[i].key),
+              onToggle: onToggle == null ? null : () => onToggle!(tasks[i]),
+            ),
           ],
         ],
       ),
@@ -135,18 +148,83 @@ class TasksOfTheDayCard extends StatelessWidget {
 /// 12px, círculo de ícone de 40px (ícone de 20px) na cor do tipo, título de
 /// 16px/500 (riscado e em `muted-foreground` quando concluída), horário de
 /// 14px ("Sem horário" se não houver) e, se concluída, o badge "✓" verde.
+///
+/// Com [onToggle] (melhoria aprovada): pendente, um círculo vazio à direita
+/// marca a tarefa como feita; concluída, tocar no badge "✓" desfaz. Com
+/// [busy], o carregamento aparece no lugar do controle.
 class TaskTile extends StatelessWidget {
-  const TaskTile({super.key, required this.task});
+  const TaskTile({
+    super.key,
+    required this.task,
+    this.onToggle,
+    this.busy = false,
+  });
 
   final DashboardTask task;
+  final VoidCallback? onToggle;
+  final bool busy;
+
+  static String _semanticAction(DashboardTask task) => switch (task.type) {
+    DashboardTaskType.medication =>
+      task.done ? 'Desmarcar dose de' : 'Marcar como tomado:',
+    DashboardTaskType.meal =>
+      task.done ? 'Desfazer refeição' : 'Confirmar refeição',
+    DashboardTaskType.appointment =>
+      task.done ? 'Voltar para agendada:' : 'Marcar como realizada:',
+  };
 
   @override
   Widget build(BuildContext context) {
     final colors = context.careSyncColors;
     final (icon, color) = switch (task.type) {
       DashboardTaskType.medication => ('pill', colors.success),
+      DashboardTaskType.meal => ('utensils', colors.warning),
       DashboardTaskType.appointment => ('stethoscope', colors.primary),
     };
+    final doneBadge = AppBadge(
+      key: ValueKey('task-done-${task.key}'),
+      label: '✓',
+      backgroundColor: colors.success,
+      foregroundColor: Colors.white,
+    );
+    final Widget? control;
+    if (busy) {
+      control = SizedBox(
+        key: ValueKey('task-busy-${task.key}'),
+        width: 22,
+        height: 22,
+        child: CircularProgressIndicator(strokeWidth: 2, color: color),
+      );
+    } else if (onToggle != null) {
+      control = Semantics(
+        button: true,
+        checked: task.done,
+        label: '${_semanticAction(task)} ${task.title}',
+        excludeSemantics: true,
+        child: GestureDetector(
+          key: ValueKey('task-toggle-${task.key}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: onToggle,
+          child: Padding(
+            // Área de toque de 40px ou mais.
+            padding: const EdgeInsets.all(8),
+            child: task.done
+                ? doneBadge
+                : Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: colors.card,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: colors.border, width: 2),
+                    ),
+                  ),
+          ),
+        ),
+      );
+    } else {
+      control = task.done ? doneBadge : null;
+    }
     final titleColor = task.done
         ? colors.mutedForeground
         : colors.cardForeground;
@@ -187,14 +265,9 @@ class TaskTile extends StatelessWidget {
               ],
             ),
           ),
-          if (task.done) ...[
-            const SizedBox(width: 12),
-            AppBadge(
-              key: ValueKey('task-done-${task.key}'),
-              label: '✓',
-              backgroundColor: colors.success,
-              foregroundColor: Colors.white,
-            ),
+          if (control != null) ...[
+            SizedBox(width: onToggle != null && !busy ? 4 : 12),
+            control,
           ],
         ],
       ),

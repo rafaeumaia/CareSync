@@ -12,6 +12,8 @@ import 'package:caresync/core/widgets/app_text_field.dart';
 import 'package:caresync/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:caresync/features/dashboard/state/dashboard_providers.dart';
 import 'package:caresync/features/medicacoes/presentation/medicacoes_screen.dart';
+import 'package:caresync/features/pacientes/domain/paciente.dart';
+import 'package:caresync/features/pacientes/state/pacientes_providers.dart';
 import 'package:caresync/features/perfil/presentation/perfil_screen.dart';
 import 'package:caresync/main.dart';
 
@@ -155,7 +157,8 @@ void main() {
           tester.widget<AppButton>(find.widgetWithText(AppButton, 'Adicionar'));
       expect(adicionar().onPressed, isNull);
 
-      await tester.enterText(find.byType(TextField), 'Helena Costa');
+      // O primeiro campo é o nome; o segundo, a meta de água (2000ml).
+      await tester.enterText(find.byType(TextField).first, 'Helena Costa');
       await tester.pump();
       expect(adicionar().onPressed, isNull, reason: 'falta a data');
 
@@ -192,6 +195,47 @@ void main() {
       expect(find.text('70 anos'), findsOneWidget);
     },
   );
+
+  testWidgets('Adicionar pessoa cuidada com meta de água própria', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    await _tap(tester, _selector);
+    await _tap(tester, find.text('Adicionar pessoa cuidada'));
+    expect(find.text(MetaAgua.orientacao), findsOneWidget);
+    final meta = find.descendant(
+      of: find.byKey(const ValueKey('meta-agua-field')),
+      matching: find.byType(TextField),
+    );
+    expect(tester.widget<TextField>(meta).controller!.text, '2000');
+
+    await tester.enterText(find.byType(TextField).first, 'Helena Costa');
+    await _tap(tester, find.bySemanticsLabel('Data de nascimento').last);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(DatePickerDialog),
+        matching: find.text('10'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(meta, '100');
+    await _tap(tester, find.widgetWithText(AppButton, 'Adicionar'));
+    expect(find.text('A meta deve ficar entre 250ml e 10000ml.'), findsOne);
+    expect(find.text('Pessoa cuidada adicionada!'), findsNothing);
+
+    await tester.enterText(meta, '1500');
+    await _tap(tester, find.widgetWithText(AppButton, 'Adicionar'));
+    expect(find.text('Pessoa cuidada adicionada!'), findsOneWidget);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(CareSyncApp)),
+    );
+    expect(container.read(pacienteAtivoProvider)!.dailyWaterGoalMl, 1500);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+  });
 
   for (final (name, theme) in [
     ('claro', AppTheme.light),

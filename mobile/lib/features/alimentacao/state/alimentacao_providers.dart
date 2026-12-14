@@ -50,6 +50,10 @@ const aguaJaRemovidaMessage =
 const refeicaoIndisponivelMessage =
     'Esta refeição não está mais disponível. A lista foi atualizada.';
 
+/// A refeição avulsa já tinha sido excluída (404 ao corrigir ou excluir).
+const refeicaoAvulsaIndisponivelMessage =
+    'Esta refeição já tinha sido excluída. A lista foi atualizada.';
+
 /// Água registrada por [AlimentacaoHojeNotifier.adicionarAgua]: a pessoa e o
 /// registro exatos, para o "Desfazer" apagar só ele, nessa pessoa, mesmo
 /// que a pessoa ativa mude antes.
@@ -67,6 +71,10 @@ enum DesfazerAgua {
 
   /// O registro já não existia (404); a hidratação foi atualizada.
   jaRemovido,
+
+  /// A remoção deste registro já estava em andamento (toque repetido):
+  /// nada foi feito de novo.
+  emAndamento,
 }
 
 class AlimentacaoHojeNotifier extends AsyncNotifier<AlimentacaoHoje?> {
@@ -77,15 +85,36 @@ class AlimentacaoHojeNotifier extends AsyncNotifier<AlimentacaoHoje?> {
   /// sobrescrever uma alteração mais nova.
   var _version = 0;
 
-  /// Refeições com confirmação em andamento: toques repetidos não geram
-  /// pedidos duplicados.
+  /// Refeições planejadas com confirmação (ou desfazer) em andamento:
+  /// toques repetidos não geram pedidos duplicados.
   final _confirming = <int>{};
+
+  /// Registros (refeição avulsa ou água) com alteração em andamento.
+  final _pendingRecords = <String>{};
 
   @override
   Future<AlimentacaoHoje?> build() {
     final pacienteId = ref.watch(pacienteAtivoIdProvider);
     _pacienteId = pacienteId;
     if (pacienteId == null) return Future.value(null);
+    // A meta de água é da pessoa (Perfil, cadastro ou Hidratação): quando
+    // ela muda na lista de pessoas, total, restante e percentual são
+    // recalculados na hora com os mesmos registros, e confirmados com a API.
+    ref.listen(
+      pacienteAtivoProvider.select(
+        (p) => p?.id == pacienteId ? p?.dailyWaterGoalMl : null,
+      ),
+      (previous, goal) {
+        final current = state.value;
+        if (goal == null || current == null) return;
+        if (current.hidratacao.goalMl == goal) return;
+        _apply(
+          pacienteId,
+          ref.read(alimentacaoRepositoryProvider),
+          (hoje) => hoje.copyWith(hidratacao: hoje.hidratacao.withGoal(goal)),
+        );
+      },
+    );
     return ref.watch(alimentacaoRepositoryProvider).today(pacienteId);
   }
 
@@ -176,6 +205,118 @@ class AlimentacaoHojeNotifier extends AsyncNotifier<AlimentacaoHoje?> {
     }
   }
 
+  /// Desfaz a confirmação de [refeicao]: apaga só o registro de hoje dela
+  /// (o item do plano continua, e ela volta a "Confirmar refeição").
+  /// Devolve `false` se ela não estava confirmada ou se outra alteração
+  /// dela está em andamento. Se o registro já não existia (404, ex.: outro
+  /// cuidador desfez antes), o resultado é o mesmo: a refeição fica
+  /// pendente e os dados são confirmados com a API. Outras falhas são
+  /// repassadas sem mudar nada.
+  Future<bool> desfazerConfirmacao(Refeicao refeicao) async {
+    final registro = refeicao.registro;
+    if (registro == null || !_confirming.add(refeicao.id)) return false;
+    try {
+      final pacienteId = _pacienteAtivo();
+      final repository = ref.read(alimentacaoRepositoryProvider);
+      try {
+        await repository.deleteFoodRecord(pacienteId, registro.id);
+      } on NotFoundException {
+        // Já desfeita: o estado final é o mesmo.
+      }
+      _apply(
+        pacienteId,
+        repository,
+        (hoje) => hoje.copyWith(
+          refeicoes: [
+            for (final r in hoje.refeicoes)
+              r.registro?.id == registro.id ? r.withRegistro(null) : r,
+          ],
+        ),
+      );
+      return true;
+    } finally {
+      _confirming.remove(refeicao.id);
+    }
+  }
+
+  List<RegistroRefeicao> _semAvulsa(AlimentacaoHoje hoje, int id) => [
+    for (final r in hoje.outrosRegistros)
+      if (r.id != id) r,
+  ];
+
+  /// Corrige a refeição avulsa [original] (nome, horário e descrição; só o
+  /// que mudou é enviado). Devolve `false` se não havia nada a salvar ou se
+  /// outra alteração dela está em andamento. 404: ela sai da lista e o erro
+  /// é repassado.
+  Future<bool> editarRefeicaoAvulsa(
+    RegistroRefeicao original,
+    RefeicaoAvulsaDraft draft,
+  ) async {
+    final fields = draft.patchFrom(original);
+    final key = 'food:${original.id}';
+    if (fields.isEmpty || !_pendingRecords.add(key)) return false;
+    try {
+      final pacienteId = _pacienteAtivo();
+      final repository = ref.read(alimentacaoRepositoryProvider);
+      final RegistroRefeicao updated;
+      try {
+        updated = await repository.updateFoodRecord(
+          pacienteId,
+          original.id,
+          fields,
+        );
+      } on NotFoundException {
+        _apply(
+          pacienteId,
+          repository,
+          (hoje) =>
+              hoje.copyWith(outrosRegistros: _semAvulsa(hoje, original.id)),
+        );
+        rethrow;
+      }
+      _apply(
+        pacienteId,
+        repository,
+        (hoje) => hoje.copyWith(
+          outrosRegistros: [
+            for (final r in hoje.outrosRegistros)
+              r.id == original.id ? updated : r,
+          ],
+        ),
+      );
+      return true;
+    } finally {
+      _pendingRecords.remove(key);
+    }
+  }
+
+  /// Exclui a refeição avulsa [registro] (só ela). Devolve `false` se a
+  /// exclusão dela já está em andamento. 404: ela sai da lista e o erro é
+  /// repassado.
+  Future<bool> excluirRefeicaoAvulsa(RegistroRefeicao registro) async {
+    final key = 'food:${registro.id}';
+    if (!_pendingRecords.add(key)) return false;
+    try {
+      final pacienteId = _pacienteAtivo();
+      final repository = ref.read(alimentacaoRepositoryProvider);
+      void remove() => _apply(
+        pacienteId,
+        repository,
+        (hoje) => hoje.copyWith(outrosRegistros: _semAvulsa(hoje, registro.id)),
+      );
+      try {
+        await repository.deleteFoodRecord(pacienteId, registro.id);
+      } on NotFoundException {
+        remove();
+        rethrow;
+      }
+      remove();
+      return true;
+    } finally {
+      _pendingRecords.remove(key);
+    }
+  }
+
   /// Registra uma refeição avulsa de hoje; ela aparece na hora em
   /// "Refeições do Dia".
   Future<RegistroRefeicao> adicionarRefeicao(RefeicaoAvulsaDraft draft) async {
@@ -214,11 +355,15 @@ class AlimentacaoHojeNotifier extends AsyncNotifier<AlimentacaoHoje?> {
     final repository = ref.read(alimentacaoRepositoryProvider);
     final pacienteId = agua.pacienteId;
     final id = agua.registro.id;
+    final key = 'water:$pacienteId:$id';
+    if (!_pendingRecords.add(key)) return DesfazerAgua.emAndamento;
     var result = DesfazerAgua.desfeito;
     try {
       await repository.deleteHydration(pacienteId, id);
     } on NotFoundException {
       result = DesfazerAgua.jaRemovido;
+    } finally {
+      _pendingRecords.remove(key);
     }
     _apply(
       pacienteId,
@@ -227,6 +372,12 @@ class AlimentacaoHojeNotifier extends AsyncNotifier<AlimentacaoHoje?> {
     );
     return result;
   }
+
+  /// Exclui [registro] de água da pessoa ativa ("Desfazer último registro"
+  /// ou exclusão no histórico de hoje): só ele; a meta não muda.
+  Future<DesfazerAgua> excluirAgua(RegistroAgua registro) => desfazerAgua(
+    AguaRegistrada(pacienteId: _pacienteAtivo(), registro: registro),
+  );
 }
 
 /// Refeições confirmadas nos dias anteriores desta semana (de segunda até

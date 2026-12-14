@@ -5,6 +5,7 @@ from rest_framework import serializers
 from apps.core.serializers import AuthorSerializer, LocalDayField
 
 from .models import Report, ReportSection
+from .services import can_delete_report
 
 
 class ReportCreateSerializer(serializers.Serializer):
@@ -61,8 +62,17 @@ class ReportSerializer(serializers.ModelSerializer):
             "file_size",
             "sha256",
             "download_url",
+            "can_delete",
         ]
         read_only_fields = fields
+
+    can_delete = serializers.SerializerMethodField()
+
+    def get_can_delete(self, report) -> bool:
+        """Se a conta autenticada pode excluir este relatório (quem gerencia
+        a pessoa, ou quem gerou o relatório)."""
+        membership = self.context.get("membership")
+        return bool(membership and can_delete_report(report, membership))
 
     def get_download_url(self, report) -> str:
         path = reverse("report-download", args=[report.care_recipient_id, report.pk])
