@@ -2,36 +2,6 @@ import '../../../core/utils/date_formatters.dart';
 import '../../alimentacao/domain/refeicao.dart' show parseApiDay;
 import 'health_report.dart';
 
-/// Abas de filtro da tela (`Tabs` do protótipo).
-enum FiltroRelatorio {
-  todos('Todos'),
-  saude('Saúde'),
-  alimentacao('Alimentação');
-
-  const FiltroRelatorio(this.label);
-
-  final String label;
-
-  static const _saude = {
-    SecaoRelatorio.indicadores,
-    SecaoRelatorio.consultas,
-    SecaoRelatorio.medicacoes,
-  };
-  static const _alimentacao = {
-    SecaoRelatorio.alimentacao,
-    SecaoRelatorio.hidratacao,
-  };
-
-  /// "Saúde" mostra relatórios com indicadores, consultas ou medicamentos;
-  /// "Alimentação", com alimentação ou hidratação. Um relatório com as duas
-  /// coisas aparece nas duas abas.
-  bool inclui(RelatorioGerado relatorio) => switch (this) {
-    FiltroRelatorio.todos => true,
-    FiltroRelatorio.saude => relatorio.secoes.any(_saude.contains),
-    FiltroRelatorio.alimentacao => relatorio.secoes.any(_alimentacao.contains),
-  };
-}
-
 /// Quem gerou o relatório (`generated_by`: só id e nome).
 class RelatorioAutor {
   const RelatorioAutor({required this.id, required this.fullName});

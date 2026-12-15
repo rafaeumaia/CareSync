@@ -11,24 +11,31 @@ import '../../../core/widgets/app_action_message.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_confirm_dialog.dart';
 import '../../../core/widgets/app_empty_state.dart';
+import '../../../core/widgets/app_filter_button.dart';
 import '../../../core/widgets/app_header.dart';
-import '../../../core/widgets/app_segmented_tabs.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../core/widgets/bottom_nav_shell.dart';
 import '../../../core/widgets/header_screen_layout.dart';
 import '../../pacientes/state/pacientes_providers.dart';
+import '../domain/filtro_relatorios.dart';
 import '../domain/relatorio.dart';
 import '../state/relatorios_providers.dart';
 import 'report_flow.dart';
+import 'widgets/filtros_relatorios_sheets.dart';
 import 'widgets/gerar_relatorio_dialog.dart';
 import 'widgets/relatorio_card.dart';
 
 /// Relatórios (PROJECT_SPEC.md, seção 2), no visual de
-/// `RelatoriosScreen.tsx` do protótipo Figma Make (header padrão, abas
-/// "Todos"/"Saúde"/"Alimentação", cards com "Baixar" e "Compartilhar",
-/// BottomNav com "Relatórios" ativa), com os relatórios reais da API:
-/// - a lista é o histórico do servidor da pessoa cuidada ativa, do mais
-///   recente para o mais antigo;
+/// `RelatoriosScreen.tsx` do protótipo Figma Make (header padrão, cards
+/// com "Baixar" e "Compartilhar", BottomNav com "Relatórios" ativa), com
+/// os relatórios reais da API:
+/// - a lista é o histórico completo do servidor da pessoa cuidada ativa
+///   (a API não pagina);
+/// - melhoria aprovada: no lugar das abas "Todos"/"Saúde"/"Alimentação" do
+///   protótipo, dois filtros lado a lado — "Classificar por" (mais recentes
+///   ou mais antigos primeiro) e "Filtrar por data" (todas, últimos 7 ou 30
+///   dias, últimos 12 meses ou intervalo) —, ambos pela data de geração, no
+///   dia da pessoa cuidada; valem juntos e continuam após gerar ou excluir;
 /// - "Gerar relatório" abre o diálogo de período e seções; o PDF é gerado e
 ///   guardado pelo servidor (`POST reports/`) e, ao concluir, é baixado e
 ///   aberto na pré-visualização;
@@ -44,7 +51,28 @@ class RelatoriosScreen extends ConsumerStatefulWidget {
 }
 
 class _RelatoriosScreenState extends ConsumerState<RelatoriosScreen> {
-  var _filtro = FiltroRelatorio.todos;
+  var _filtros = const FiltrosRelatorios();
+
+  Future<void> _escolherOrdem() async {
+    final ordem = await showOrdemRelatoriosSheet(
+      context: context,
+      atual: _filtros.ordem,
+    );
+    if (ordem != null && mounted) {
+      setState(() => _filtros = _filtros.copyWith(ordem: ordem));
+    }
+  }
+
+  Future<void> _escolherPeriodo() async {
+    final periodo = await showPeriodoRelatoriosSheet(
+      context: context,
+      atual: _filtros.periodo,
+      hoje: ref.read(pacienteHojeProvider),
+    );
+    if (periodo != null && mounted) {
+      setState(() => _filtros = _filtros.copyWith(periodo: periodo));
+    }
+  }
 
   /// Ação em andamento por relatório, de cada pessoa (a de outra pessoa
   /// nunca aparece na lista da ativa).
@@ -131,10 +159,13 @@ class _RelatoriosScreenState extends ConsumerState<RelatoriosScreen> {
     List<RelatorioGerado> relatorios, {
     required bool readOnly,
   }) {
-    final visible = [
-      for (final r in relatorios)
-        if (_filtro.inclui(r)) r,
-    ];
+    final visible = _filtros.aplicar(
+      relatorios,
+      hoje: ref.watch(pacienteHojeProvider),
+      timezone: ref.watch(
+        pacienteAtivoProvider.select((paciente) => paciente?.timezone),
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -147,15 +178,51 @@ class _RelatoriosScreenState extends ConsumerState<RelatoriosScreen> {
           onPressed: _openGerar,
         ),
         const SizedBox(height: 16),
-        AppSegmentedTabs(
-          labels: [for (final f in FiltroRelatorio.values) f.label],
-          selectedIndex: _filtro.index,
-          onChanged: (index) =>
-              setState(() => _filtro = FiltroRelatorio.values[index]),
+        Row(
+          children: [
+            Expanded(
+              child: AppFilterButton(
+                key: const ValueKey('filtro-classificacao'),
+                label: _filtros.ordem.shortLabel,
+                semanticLabel: 'Classificação: ${_filtros.ordem.label}',
+                active: _filtros.ordem != OrdemRelatorios.maisRecentes,
+                onTap: _escolherOrdem,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: AppFilterButton(
+                key: const ValueKey('filtro-periodo'),
+                label: _filtros.periodo.rotulo,
+                semanticLabel: 'Período: ${_filtros.periodo.descricao}',
+                active: !_filtros.periodo.isTodas,
+                onTap: _escolherPeriodo,
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 24),
         if (visible.isEmpty)
-          const AppEmptyState(message: 'Nenhum relatório nesta categoria')
+          Column(
+            key: const ValueKey('relatorios-sem-resultado'),
+            children: [
+              const AppEmptyState(
+                icon: 'file-text',
+                title: 'Nenhum relatório encontrado',
+                message: 'Não há relatórios gerados no período selecionado.',
+              ),
+              AppButton(
+                key: const ValueKey('limpar-filtros'),
+                label: 'Limpar filtros',
+                icon: 'x',
+                variant: AppButtonVariant.outline,
+                height: 40,
+                expand: false,
+                onPressed: () =>
+                    setState(() => _filtros = const FiltrosRelatorios()),
+              ),
+            ],
+          )
         else
           for (var i = 0; i < visible.length; i++) ...[
             if (i > 0) const SizedBox(height: 16),

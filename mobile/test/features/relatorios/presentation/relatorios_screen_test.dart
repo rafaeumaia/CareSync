@@ -210,7 +210,8 @@ void main() {
     expect(find.text('Nenhum relatório gerado ainda'), findsOneWidget);
     expect(find.text('Gerar primeiro relatório'), findsOneWidget);
     expect(find.byType(RelatorioCard), findsNothing);
-    expect(find.text('Todos'), findsNothing);
+    // Sem nenhum relatório, os filtros da lista não aparecem.
+    expect(find.byKey(const ValueKey('filtro-classificacao')), findsNothing);
     await _openDialog(tester);
     expect(find.text('Gerar relatório'), findsOneWidget); // título
   });
@@ -415,42 +416,28 @@ void main() {
     expect(find.byType(PdfPreviewScreen), findsOneWidget);
   });
 
-  testWidgets('Filtros sobre o histórico real', (tester) async {
+  testWidgets('Filtros padrão: mais recentes primeiro, todas as datas', (
+    tester,
+  ) async {
     final repo = FakeReportsRepository();
-    for (final (id, secoes) in [
-      (
-        1,
-        [
-          'indicadores',
-          'consultas',
-          'medicamentos',
-          'alimentacao',
-          'hidratacao',
-        ],
-      ),
-      (2, ['alimentacao', 'hidratacao']),
-      (3, ['consultas', 'medicamentos']),
+    for (final (id, generatedAt) in [
+      (1, '2026-11-01T09:00:00-03:00'),
+      (2, '2026-11-09T09:00:00-03:00'),
+      (3, '2026-11-05T09:00:00-03:00'),
     ]) {
       repo.seed(
         _maria,
-        RelatorioGerado.fromJson(reportJson(id: id, sections: secoes)),
+        RelatorioGerado.fromJson(reportJson(id: id, generatedAt: generatedAt)),
         fakePdfBytes('$id'),
       );
     }
     await _pump(tester, reports: repo);
-    expect(_cardIds(tester), [3, 2, 1]);
-    await _tap(tester, find.text('Saúde'));
-    expect(_cardIds(tester), [3, 1]);
-    await _tap(
-      tester,
-      find.descendant(
-        of: find.byType(AppSegmentedTabs),
-        matching: find.text('Alimentação'),
-      ),
-    );
-    expect(_cardIds(tester), [2, 1]);
-    await _tap(tester, find.text('Todos'));
-    expect(_cardIds(tester), [3, 2, 1]);
+    // Pela data de geração, não pela ordem em que chegaram.
+    expect(_cardIds(tester), [2, 3, 1]);
+    expect(find.text('Mais recentes'), findsOneWidget);
+    expect(find.text('Todas as datas'), findsOneWidget);
+    // As abas antigas saíram.
+    expect(find.byType(AppSegmentedTabs), findsNothing);
   });
 
   testWidgets('Card: visualizar, baixar e compartilhar baixam o PDF guardado', (
@@ -722,7 +709,8 @@ void main() {
       await _tap(tester, find.byKey(const ValueKey('view-relatorio-1')));
       expect(find.byType(PdfPreviewScreen), findsOneWidget);
       await _closePreview(tester);
-      await _tap(tester, find.text('Saúde'));
+      await _tap(tester, find.byKey(const ValueKey('filtro-periodo')));
+      await _tap(tester, find.byKey(const ValueKey('periodo-intervalo')));
       expect(tester.takeException(), isNull);
     });
   }
