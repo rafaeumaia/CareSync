@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/router/app_router.dart';
 import 'core/storage/active_care_recipient_store.dart';
+import 'core/theme/app_scroll_behavior.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_mode_provider.dart';
 import 'features/medicacoes/state/medicacoes_providers.dart';
@@ -57,6 +58,8 @@ class CareSyncApp extends ConsumerWidget {
       darkTheme: AppTheme.dark,
       themeMode: themeMode,
       routerConfig: router,
+      // Sem o efeito de esticar o conteúdo nos limites da rolagem.
+      scrollBehavior: const AppScrollBehavior(),
       // Seletores de data/horário e textos do sistema em português.
       locale: const Locale('pt', 'BR'),
       supportedLocales: const [Locale('pt', 'BR')],

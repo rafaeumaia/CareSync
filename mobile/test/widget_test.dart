@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:caresync/main.dart';
 import 'package:caresync/core/router/route_paths.dart';
+import 'package:caresync/core/theme/app_scroll_behavior.dart';
 import 'package:caresync/features/auth/presentation/login_screen.dart';
 import 'package:caresync/features/auth/presentation/onboarding_screen.dart';
 import 'package:caresync/features/consultas/presentation/consultas_screen.dart';
@@ -31,6 +32,8 @@ void main() {
       find.byType(MaterialApp).first,
     );
     expect(materialApp.title, 'CareSync');
+    // Rolagem do app inteiro sem o efeito de esticar nos limites.
+    expect(materialApp.scrollBehavior, isA<AppScrollBehavior>());
   });
 
   testWidgets('Fluxo real do app: Splash -> Onboarding -> Login -> Início', (
